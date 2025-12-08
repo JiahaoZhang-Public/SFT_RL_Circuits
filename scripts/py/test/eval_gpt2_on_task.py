@@ -36,6 +36,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--max-examples", type=int, default=8, help="Cap examples per split for speed"
     )
+    parser.add_argument(
+        "--print-outputs",
+        action="store_true",
+        help="If set, print a few model outputs vs. references per split.",
+    )
+    parser.add_argument(
+        "--num-examples-to-print",
+        type=int,
+        default=3,
+        help="Number of examples to print per split when --print-outputs is set.",
+    )
     return parser.parse_args()
 
 
@@ -91,6 +102,35 @@ def main() -> None:
         print("=== Generalization gaps (id_test - ood) ===")
         for name, gap in results.generalization_gaps.items():
             print(f"{name}: {gap:.3f}")
+
+    if args.print_outputs:
+        gen_cfg = GenerationConfig(max_new_tokens=4, do_sample=False)
+
+        def generate(prompts):
+            inputs = tokenizer(list(prompts), return_tensors="pt", padding=True, truncation=True)
+            inputs = {k: v.to(args.device) for k, v in inputs.items()}
+            output_ids = model.generate(**inputs, max_new_tokens=gen_cfg.max_new_tokens, do_sample=False)
+            return tokenizer.batch_decode(output_ids, skip_special_tokens=True)
+
+        def print_split(name, split):
+            print(f"=== Outputs: {name} ===")
+            to_show = split.formatted[: args.num_examples_to_print]
+            prompts = [ex.prompt for ex in to_show]
+            outputs = generate(prompts)
+            for ex, out in zip(to_show, outputs):
+                _, parsed = parser.parse(out)
+                print("Prompt:")
+                print(ex.prompt)
+                print("Model output:")
+                print(out)
+                print(f"Parsed: {parsed} | Expected: {ex.metadata['answer']}")
+                print("---")
+
+        if hasattr(bundle, "id_test"):
+            print_split("id_test", bundle.id_test)
+        if hasattr(bundle, "ood"):
+            for name, split in bundle.ood.items():
+                print_split(f"ood_{name}", split)
 
 
 if __name__ == "__main__":

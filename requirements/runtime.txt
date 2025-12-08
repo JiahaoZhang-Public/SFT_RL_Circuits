@@ -2,3 +2,4 @@ datasets # for dataset building, huggingface datasets
 transformers
 torch
 accelerate
+wandb

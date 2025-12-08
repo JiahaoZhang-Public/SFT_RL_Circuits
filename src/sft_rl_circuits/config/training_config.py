@@ -5,7 +5,7 @@ Training configuration schemas for SFT and future RL.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Optional
+from typing import Optional, Tuple
 
 from ..training.evaluation import EvalConfig, GenerationConfig
 
@@ -25,6 +25,8 @@ class SFTConfig:
     eval_steps: int = 200
     save_steps: int = 200
     save_total_limit: int = 2
+    run_name: Optional[str] = None
+    report_to: Tuple[str, ...] = ("wandb",)
     max_seq_length: int = 256
     pad_to_max_length: bool = False
     mask_prompt_loss: bool = True
