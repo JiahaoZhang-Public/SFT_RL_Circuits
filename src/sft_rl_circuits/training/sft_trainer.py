@@ -18,7 +18,7 @@ from transformers import (
 
 from ..config.training_config import SFTConfig
 from ..tasks.dataset import TaskDatasetBundle
-from .evaluation import AnswerPrefixParser, EvalConfig, evaluate_model_on_task
+from .evaluation import AnswerPrefixParser, EvalConfig, evaluate_model_on_id
 from .tokenization import TokenizedExample, collate_tokenized, tokenize_formatted_example
 
 
@@ -150,7 +150,7 @@ def run_sft(
     eval_config = eval_config or cfg.eval_config
 
     def compute_metrics(_) -> Dict[str, float]:
-        results = evaluate_model_on_task(
+        results = evaluate_model_on_id(
             model=model,
             tokenizer=tokenizer,
             dataset_bundle=bundle,

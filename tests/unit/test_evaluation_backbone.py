@@ -5,6 +5,8 @@ from sft_rl_circuits.training import (
     GenerationConfig,
     evaluate_split,
     compute_generalization_gaps,
+    evaluate_model_on_id,
+    evaluate_model_on_ood,
     evaluate_model_on_task,
 )
 
@@ -70,6 +72,55 @@ def test_evaluation_pipeline_runs_and_returns_metrics():
     assert results.generalization_gaps
     for gap in results.generalization_gaps.values():
         assert gap == 0.0  # dummy model is perfect
+
+
+def test_evaluate_model_on_id_only():
+    cfg = dataset.TaskDatasetConfig(
+        train_size=0, val_size=0, id_test_size=3, ood_test_size=2, seed=0
+    )
+    bundle = dataset.build_task_datasets(cfg)
+    answer_map = _build_answer_map(bundle)
+    model = DummyModel(answer_map)
+    tokenizer = DummyTokenizer()
+    parser = AnswerPrefixParser()
+
+    eval_cfg = EvalConfig(batch_size=2, generation=GenerationConfig(max_new_tokens=4))
+    results = evaluate_model_on_id(
+        model=model,
+        tokenizer=tokenizer,
+        dataset_bundle=bundle,
+        parser=parser,
+        eval_config=eval_cfg,
+    )
+
+    assert set(results.split_metrics.keys()) == {"id_test"}
+    assert results.split_metrics["id_test"].accuracy == 1.0
+    assert results.generalization_gaps == {}
+
+
+def test_evaluate_model_on_ood_only():
+    cfg = dataset.TaskDatasetConfig(
+        train_size=0, val_size=0, id_test_size=2, ood_test_size=2, seed=0
+    )
+    bundle = dataset.build_task_datasets(cfg)
+    answer_map = _build_answer_map(bundle)
+    model = DummyModel(answer_map)
+    tokenizer = DummyTokenizer()
+    parser = AnswerPrefixParser()
+
+    eval_cfg = EvalConfig(batch_size=2, generation=GenerationConfig(max_new_tokens=4))
+    results = evaluate_model_on_ood(
+        model=model,
+        tokenizer=tokenizer,
+        dataset_bundle=bundle,
+        parser=parser,
+        eval_config=eval_cfg,
+    )
+
+    assert results.generalization_gaps == {}
+    assert results.split_metrics
+    assert all(name.startswith("ood_") for name in results.split_metrics.keys())
+    assert all(m.accuracy == 1.0 for m in results.split_metrics.values())
 
 
 def test_compute_generalization_gaps_handles_missing_id():

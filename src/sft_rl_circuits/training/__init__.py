@@ -10,6 +10,8 @@ from .evaluation import (
     GenerationConfig,
     SplitMetrics,
     compute_generalization_gaps,
+    evaluate_model_on_id,
+    evaluate_model_on_ood,
     evaluate_model_on_task,
     evaluate_split,
 )
@@ -22,6 +24,8 @@ __all__ = [
     "GenerationConfig",
     "SplitMetrics",
     "compute_generalization_gaps",
+    "evaluate_model_on_id",
+    "evaluate_model_on_ood",
     "evaluate_model_on_task",
     "evaluate_split",
 ]

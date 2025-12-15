@@ -323,3 +323,64 @@ def evaluate_model_on_task(
 
     gaps = compute_generalization_gaps(split_metrics, id_split_name="id_test")
     return EvalResults(split_metrics=split_metrics, generalization_gaps=gaps)
+
+
+def evaluate_model_on_id(
+    model,
+    tokenizer,
+    dataset_bundle,
+    parser: AnswerParser,
+    eval_config: Optional[EvalConfig] = None,
+    id_split_name: str = "id_test",
+) -> EvalResults:
+    """
+    Evaluate only the in-distribution test split.
+
+    Returns an EvalResults containing a single split metric (by default, "id_test").
+    """
+    eval_config = eval_config or EvalConfig()
+    if not hasattr(dataset_bundle, "id_test"):
+        raise ValueError("Dataset bundle is missing required attribute 'id_test'.")
+    split = getattr(dataset_bundle, "id_test")
+    metrics = evaluate_split(
+        model=model,
+        tokenizer=tokenizer,
+        examples=split.formatted,
+        parser=parser,
+        eval_config=eval_config,
+        split_name=id_split_name,
+    )
+    split_metrics = {id_split_name: metrics}
+    gaps = compute_generalization_gaps(split_metrics, id_split_name=id_split_name)
+    return EvalResults(split_metrics=split_metrics, generalization_gaps=gaps)
+
+
+def evaluate_model_on_ood(
+    model,
+    tokenizer,
+    dataset_bundle,
+    parser: AnswerParser,
+    eval_config: Optional[EvalConfig] = None,
+) -> EvalResults:
+    """
+    Evaluate only OOD splits.
+
+    Returns an EvalResults with metrics for each OOD split (keys prefixed with "ood_").
+    Generalization gaps are empty because the ID reference split is not included.
+    """
+    eval_config = eval_config or EvalConfig()
+    if not hasattr(dataset_bundle, "ood"):
+        raise ValueError("Dataset bundle is missing required attribute 'ood'.")
+    ood_splits = getattr(dataset_bundle, "ood")
+    split_metrics: Dict[str, SplitMetrics] = {}
+    for name, split in ood_splits.items():
+        split_name = f"ood_{name}"
+        split_metrics[split_name] = evaluate_split(
+            model=model,
+            tokenizer=tokenizer,
+            examples=split.formatted,
+            parser=parser,
+            eval_config=eval_config,
+            split_name=split_name,
+        )
+    return EvalResults(split_metrics=split_metrics, generalization_gaps={})

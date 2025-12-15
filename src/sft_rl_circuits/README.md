@@ -246,15 +246,10 @@ High-level training utilities that use **standard libraries** under the hood, bu
 - **rl_trainer.py**
     - Implements **RL fine-tuning** from an SFT checkpoint:
         - Uses a standard RL library (e.g. trl):
-            - PPO or another suitable algorithm for language models.
-        - Constructs a policy from models.policy_wrappers.
-        - Interacts with envs.text_game_env to:
-            - Generate episodes,
-            - Collect rewards,
-            - Update model parameters.
+            - PPO or GRPO or another suitable algorithm for language models.
     - Should support:
         - Mixing ID and OOD rule families during training (controlled by config).
-        - Logging RL metrics (reward curves, success rate on each distribution).
+        - Logging RL metrics (reward curves, success rate ...).
     - Exposes functions like:
         - run_rl(task_config, training_config, init_checkpoint) → Path to RL checkpoint + metrics.
 - **evaluation.py**
