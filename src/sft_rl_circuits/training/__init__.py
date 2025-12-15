@@ -15,6 +15,13 @@ from .evaluation import (
     evaluate_model_on_task,
     evaluate_split,
 )
+from .rewards import (
+    RewardResult,
+    RewardWeights,
+    make_trl_grpo_reward_fn,
+    score_answer_output,
+    score_answer_outputs,
+)
 
 __all__ = [
     "AnswerParser",
@@ -28,4 +35,9 @@ __all__ = [
     "evaluate_model_on_ood",
     "evaluate_model_on_task",
     "evaluate_split",
+    "RewardResult",
+    "RewardWeights",
+    "make_trl_grpo_reward_fn",
+    "score_answer_output",
+    "score_answer_outputs",
 ]

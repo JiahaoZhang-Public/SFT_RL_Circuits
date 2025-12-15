@@ -106,7 +106,13 @@ def _build_training_args(cfg: SFTConfig) -> TrainingArguments:
     filtered_kwargs = {k: v for k, v in kwargs.items() if k in supported}
     args = TrainingArguments(**filtered_kwargs)
     # If fields were filtered out, best-effort set attributes when available.
-    for name in ("evaluation_strategy", "save_strategy", "logging_strategy", "report_to", "run_name"):
+    for name in (
+        "evaluation_strategy",
+        "save_strategy",
+        "logging_strategy",
+        "report_to",
+        "run_name",
+    ):
         if name in kwargs and hasattr(args, name):
             setattr(args, name, kwargs[name])
     return args

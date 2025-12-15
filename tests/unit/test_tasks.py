@@ -75,3 +75,21 @@ def test_dataset_builder_creates_expected_sizes():
     short_cards = bundle.train.raw[0].cards
     long_cards = bundle.ood["length_shift"].raw[0].cards
     assert len(long_cards) >= len(short_cards)
+
+
+def test_to_hf_grpo_dataset_contains_required_columns():
+    try:
+        import datasets as _  # noqa: F401
+    except ImportError:
+        return
+
+    config = dataset.TaskDatasetConfig(
+        train_size=0, val_size=0, id_test_size=2, ood_test_size=0, seed=0
+    )
+    bundle = dataset.build_task_datasets(config)
+    hf = bundle.id_test.to_hf_grpo_dataset()
+    assert set(hf.column_names) == {"prompt", "answer", "response_type", "classification_labels"}
+    row = hf[0]
+    assert isinstance(row["prompt"], str)
+    assert row["answer"] is not None
+    assert row["response_type"] in ("numeric", "classification")

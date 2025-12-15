@@ -28,6 +28,12 @@ DEFAULT_OOD_CATEGORIES = (
     "classification",
 )
 
+DEFAULT_GRPO_COLUMNS = (
+    "answer",
+    "response_type",
+    "classification_labels",
+)
+
 
 @dataclass
 class TaskDatasetConfig:
@@ -60,6 +66,46 @@ class TaskSplit:
         data = [{"prompt": ex.prompt, "target": ex.target, **ex.metadata} for ex in self.formatted]
         return Dataset.from_list(data)
 
+    def to_hf_grpo_dataset(
+        self,
+        *,
+        extra_columns: Tuple[str, ...] = (),
+        include_target: bool = False,
+    ) -> "Dataset":
+        """
+        Create a compact Hugging Face Dataset for TRL GRPO training.
+
+        The resulting dataset always includes:
+        - prompt (string)
+        - answer, response_type, classification_labels (from metadata)
+
+        This is the minimal set required for the TRL custom reward function adapter
+        in `sft_rl_circuits.training.rewards.make_trl_grpo_reward_fn`.
+        """
+        if Dataset is None:
+            raise ImportError(
+                "datasets is not installed; run `pip install datasets` to enable this feature."
+            )
+
+        required = set(DEFAULT_GRPO_COLUMNS)
+        data: List[Dict[str, object]] = []
+        for ex in self.formatted:
+            row: Dict[str, object] = {"prompt": ex.prompt}
+            if include_target:
+                row["target"] = ex.target
+            for key in DEFAULT_GRPO_COLUMNS:
+                if key not in ex.metadata:
+                    raise ValueError(f"Formatted example metadata missing required key: {key}")
+                row[key] = ex.metadata[key]
+            for key in extra_columns:
+                if key not in ex.metadata:
+                    raise ValueError(f"Requested extra GRPO column missing from metadata: {key}")
+                if key in required:
+                    continue
+                row[key] = ex.metadata[key]
+            data.append(row)
+        return Dataset.from_list(data)
+
 
 @dataclass
 class TaskDatasetBundle:
@@ -70,8 +116,9 @@ class TaskDatasetBundle:
 
 
 def _format_examples(examples: Iterable[generators.GeneratedExample]) -> TaskSplit:
-    formatted = formatting.format_batch(examples)
-    return TaskSplit(formatted=formatted, raw=list(examples))
+    example_list = list(examples)
+    formatted = formatting.format_batch(example_list)
+    return TaskSplit(formatted=formatted, raw=example_list)
 
 
 def _build_id_split(

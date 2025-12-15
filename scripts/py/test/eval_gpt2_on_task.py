@@ -109,7 +109,9 @@ def main() -> None:
         def generate(prompts):
             inputs = tokenizer(list(prompts), return_tensors="pt", padding=True, truncation=True)
             inputs = {k: v.to(args.device) for k, v in inputs.items()}
-            output_ids = model.generate(**inputs, max_new_tokens=gen_cfg.max_new_tokens, do_sample=False)
+            output_ids = model.generate(
+                **inputs, max_new_tokens=gen_cfg.max_new_tokens, do_sample=False
+            )
             return tokenizer.batch_decode(output_ids, skip_special_tokens=True)
 
         def print_split(name, split):

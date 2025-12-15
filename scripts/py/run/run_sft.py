@@ -17,18 +17,28 @@ from sft_rl_circuits.training.sft_trainer import run_sft
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="SFT training for the scoring task.")
-    parser.add_argument("--output-dir", default="outputs/sft", help="Directory for checkpoints and logs.")
-    parser.add_argument("--model-name", default="openai-community/gpt2", help="HF model name or local path.")
+    parser.add_argument(
+        "--output-dir", default="outputs/sft", help="Directory for checkpoints and logs."
+    )
+    parser.add_argument(
+        "--model-name", default="openai-community/gpt2", help="HF model name or local path."
+    )
     parser.add_argument("--project", default="sft-rl-circuits", help="wandb project name.")
     parser.add_argument("--run-name", default=None, help="wandb run name.")
     parser.add_argument("--max-steps", type=int, default=1000, help="Max training steps.")
-    parser.add_argument("--batch-size", type=int, default=8, help="Per-device train/eval batch size.")
+    parser.add_argument(
+        "--batch-size", type=int, default=8, help="Per-device train/eval batch size."
+    )
     parser.add_argument("--max-seq-length", type=int, default=256, help="Max sequence length.")
     parser.add_argument("--learning-rate", type=float, default=5e-5, help="Learning rate.")
-    parser.add_argument("--mask-prompt-loss", action="store_true", default=True, help="Mask prompt tokens in loss.")
+    parser.add_argument(
+        "--mask-prompt-loss", action="store_true", default=True, help="Mask prompt tokens in loss."
+    )
     parser.add_argument("--no-mask-prompt-loss", dest="mask_prompt_loss", action="store_false")
     parser.add_argument("--seed", type=int, default=0, help="Dataset seed.")
-    parser.add_argument("--include-ood", action="store_true", default=True, help="Include OOD splits.")
+    parser.add_argument(
+        "--include-ood", action="store_true", default=True, help="Include OOD splits."
+    )
     parser.add_argument("--no-ood", dest="include_ood", action="store_false")
     return parser.parse_args()
 
