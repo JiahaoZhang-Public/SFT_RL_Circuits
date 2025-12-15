@@ -3,3 +3,5 @@ transformers
 torch
 accelerate
 wandb
+trl # for reinforcement learning
+gym # for reinforcement learning environment

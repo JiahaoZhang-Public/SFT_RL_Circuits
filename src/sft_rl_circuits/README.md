@@ -384,3 +384,16 @@ This README is meant to guide how we **grow** src/sft_rl_circuits/:
 - Add new functionality by expanding these modules,
 - Keep scripts thin and declarative,
 - Ensure everything we do (SFT, RL, mechanistic analysis) remains **reproducible, modular, and task-focused**.
+
+---
+
+## **RL Training Protocol (locked before implementation)**
+
+1. **Training data:** RL training uses **only in-distribution (ID)** samples.
+    - Rule pool: `rules.IN_DISTRIBUTION_RULES`
+    - Card count range: `TaskDatasetConfig.id_card_count_range`
+2. **Initialization:** Always start RL from an **SFT checkpoint**, not a vanilla GPT-2 base.
+3. **Reward & parsing:** Use the **same AnswerPrefixParser + semantic validity check** as evaluation. Reward = 1 iff valid and canonical answer matches; otherwise 0.
+4. **Bundles:** Keep training vs evaluation bundles separate.
+    - Training bundle: `include_ood=False`
+    - Evaluation bundle: `include_ood=True`

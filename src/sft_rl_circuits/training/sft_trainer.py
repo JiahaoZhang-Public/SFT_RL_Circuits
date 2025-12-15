@@ -18,7 +18,7 @@ from transformers import (
 
 from ..config.training_config import SFTConfig
 from ..tasks.dataset import TaskDatasetBundle
-from .evaluation import AnswerPrefixParser, EvalConfig, evaluate_model_on_task
+from .evaluation import AnswerPrefixParser, EvalConfig, evaluate_id_only
 from .tokenization import TokenizedExample, collate_tokenized, tokenize_formatted_example
 
 
@@ -106,7 +106,13 @@ def _build_training_args(cfg: SFTConfig) -> TrainingArguments:
     filtered_kwargs = {k: v for k, v in kwargs.items() if k in supported}
     args = TrainingArguments(**filtered_kwargs)
     # If fields were filtered out, best-effort set attributes when available.
-    for name in ("evaluation_strategy", "save_strategy", "logging_strategy", "report_to", "run_name"):
+    for name in (
+        "evaluation_strategy",
+        "save_strategy",
+        "logging_strategy",
+        "report_to",
+        "run_name",
+    ):
         if name in kwargs and hasattr(args, name):
             setattr(args, name, kwargs[name])
     return args
@@ -136,6 +142,11 @@ def run_sft(
 ):
     """
     Run supervised fine-tuning on the provided dataset bundle.
+
+    Notes
+    -----
+    - Training and validation use only ID data.
+    - Eval during training is restricted to the ID test split to avoid OOD exposure.
     """
     tokenizer = tokenizer or AutoTokenizer.from_pretrained(cfg.model_name)
     model = model or AutoModelForCausalLM.from_pretrained(cfg.model_name)
@@ -147,10 +158,12 @@ def run_sft(
     data_collator = _build_collate_fn(tokenizer, cfg.pad_to_max_length, pad_token_id)
 
     parser = AnswerPrefixParser()
+    # During training, evaluate only on ID (id_test) to avoid OOD leakage.
     eval_config = eval_config or cfg.eval_config
+    eval_config.splits_to_eval = ("id_test",)
 
     def compute_metrics(_) -> Dict[str, float]:
-        results = evaluate_model_on_task(
+        results = evaluate_id_only(
             model=model,
             tokenizer=tokenizer,
             dataset_bundle=bundle,

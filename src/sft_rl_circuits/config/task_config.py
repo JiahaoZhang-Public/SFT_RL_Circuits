@@ -61,3 +61,24 @@ def build_datasets(config: TaskConfig) -> task_dataset.TaskDatasetBundle:
     """
     ds_config = config.to_dataset_config()
     return task_dataset.build_task_datasets(ds_config)
+
+
+def build_id_only_bundle(seed: int = 0) -> task_dataset.TaskDatasetBundle:
+    """
+    Build an ID-only TaskConfig and dataset bundle with a given seed.
+
+    This helper centralizes the common pattern used by SFT and RL training to
+    avoid accidental OOD sampling.
+    """
+    cfg = TaskConfig()
+    cfg.rules.include_ood = False
+    cfg.dataset.seed = seed
+    return build_datasets(cfg)
+
+
+__all__ = [
+    "RuleSelectionConfig",
+    "TaskConfig",
+    "build_datasets",
+    "build_id_only_bundle",
+]

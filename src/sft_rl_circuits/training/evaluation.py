@@ -323,3 +323,54 @@ def evaluate_model_on_task(
 
     gaps = compute_generalization_gaps(split_metrics, id_split_name="id_test")
     return EvalResults(split_metrics=split_metrics, generalization_gaps=gaps)
+
+
+def evaluate_id_only(
+    model,
+    tokenizer,
+    dataset_bundle,
+    parser: AnswerParser,
+    eval_config: Optional[EvalConfig] = None,
+) -> EvalResults:
+    """
+    Evaluate only on the in-distribution test split (id_test).
+    """
+    eval_config = eval_config or EvalConfig()
+    split_metrics: Dict[str, SplitMetrics] = {}
+    if hasattr(dataset_bundle, "id_test"):
+        split_metrics["id_test"] = evaluate_split(
+            model=model,
+            tokenizer=tokenizer,
+            examples=dataset_bundle.id_test.formatted,
+            parser=parser,
+            eval_config=eval_config,
+            split_name="id_test",
+        )
+    return EvalResults(split_metrics=split_metrics, generalization_gaps={})
+
+
+def evaluate_ood_only(
+    model,
+    tokenizer,
+    dataset_bundle,
+    parser: AnswerParser,
+    eval_config: Optional[EvalConfig] = None,
+) -> EvalResults:
+    """
+    Evaluate only on OOD splits (no ID exposure).
+    """
+    eval_config = eval_config or EvalConfig()
+    split_metrics: Dict[str, SplitMetrics] = {}
+
+    if hasattr(dataset_bundle, "ood"):
+        for name, split in dataset_bundle.ood.items():
+            split_metrics[f"ood_{name}"] = evaluate_split(
+                model=model,
+                tokenizer=tokenizer,
+                examples=split.formatted,
+                parser=parser,
+                eval_config=eval_config,
+                split_name=f"ood_{name}",
+            )
+    # No generalization gaps here since ID metrics are not included.
+    return EvalResults(split_metrics=split_metrics, generalization_gaps={})

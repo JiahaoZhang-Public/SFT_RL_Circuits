@@ -12,6 +12,8 @@ from .evaluation import (
     compute_generalization_gaps,
     evaluate_model_on_task,
     evaluate_split,
+    evaluate_id_only,
+    evaluate_ood_only,
 )
 
 __all__ = [
@@ -24,4 +26,6 @@ __all__ = [
     "compute_generalization_gaps",
     "evaluate_model_on_task",
     "evaluate_split",
+    "evaluate_id_only",
+    "evaluate_ood_only",
 ]
