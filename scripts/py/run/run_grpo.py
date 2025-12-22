@@ -45,12 +45,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--grad-accum", type=int, default=1, help="Gradient accumulation steps.")
     parser.add_argument("--learning-rate", type=float, default=5e-6, help="Learning rate.")
 
-    # Prompt/completion lengths + generation
     parser.add_argument(
-        "--max-prompt-tokens", type=int, default=256, help="Max prompt tokens for generation."
-    )
-    parser.add_argument(
-        "--max-completion-tokens", type=int, default=8, help="Max completion tokens to generate."
+        "--max-new-tokens",
+        type=int,
+        default=8,
+        help="Max new tokens to generate per completion (HF generate-style).",
     )
     parser.add_argument(
         "--stop-token",
@@ -116,10 +115,9 @@ def main() -> None:
         per_device_train_batch_size=args.batch_size,
         gradient_accumulation_steps=args.grad_accum,
         learning_rate=args.learning_rate,
-        max_prompt_tokens=args.max_prompt_tokens,
-        max_completion_tokens=args.max_completion_tokens,
         stop_tokens=tuple(args.stop_token) if args.stop_token else (),
     )
+    grpo_cfg.generation_config.max_new_tokens = args.max_new_tokens
     grpo_cfg.generation_config.do_sample = args.do_sample
     grpo_cfg.generation_config.temperature = args.temperature
     grpo_cfg.generation_config.top_p = args.top_p

@@ -98,8 +98,7 @@ def build_trl_grpo_args(cfg: ProjectGRPOConfig) -> "TRLGRPOConfig":
         # GRPO-specific knobs.
         "num_generations": cfg.group_size,
         "beta": cfg.beta,
-        "max_prompt_length": cfg.max_prompt_tokens,
-        "max_completion_length": cfg.max_completion_tokens,
+        "max_completion_length": gen.max_new_tokens,
         "generation_batch_size": generation_batch_size,
         "temperature": gen.temperature,
         "top_k": gen.top_k,

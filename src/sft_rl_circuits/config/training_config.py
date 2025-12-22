@@ -59,9 +59,7 @@ class GRPOConfig:
     warmup_steps: int = 0
     gradient_accumulation_steps: int = 1
 
-    # Prompt/completion lengths + sampling behavior
-    max_prompt_tokens: int = 256
-    max_completion_tokens: int = 8
+    # Generation behavior (length controlled by `generation_config.max_new_tokens`, matching HF `generate`)
     stop_tokens: Tuple[str, ...] = ()
     generation_config: GenerationConfig = field(default_factory=GenerationConfig)
 
@@ -85,8 +83,6 @@ class GRPOConfig:
         Return a GenerationConfig with GRPO-relevant overrides applied.
         """
         cfg = GenerationConfig(**self.generation_config.__dict__)
-        cfg.max_new_tokens = self.max_completion_tokens
-        cfg.max_prompt_tokens = self.max_prompt_tokens
         cfg.stop_tokens = list(self.stop_tokens) if self.stop_tokens else None
         return cfg
 

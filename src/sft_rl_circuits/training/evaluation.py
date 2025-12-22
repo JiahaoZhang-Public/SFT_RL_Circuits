@@ -32,7 +32,6 @@ class GenerationConfig:
     top_k: Optional[int] = None
     top_p: Optional[float] = None
     stop_tokens: Optional[List[str]] = None
-    max_prompt_tokens: Optional[int] = None
 
     def to_generate_kwargs(self) -> Dict[str, object]:
         kwargs: Dict[str, object] = {
@@ -272,12 +271,7 @@ def _generate_text(
         outputs = model.generate(prompts, **gen_kwargs)
         return _apply_stop_tokens(outputs, gen_config.stop_tokens, prompts)
 
-    tok_kwargs: Dict[str, object] = {"return_tensors": "pt", "padding": True, "truncation": False}
-    if gen_config.max_prompt_tokens is not None:
-        tok_kwargs["truncation"] = True
-        tok_kwargs["max_length"] = gen_config.max_prompt_tokens
-
-    inputs = tokenizer(list(prompts), **tok_kwargs)
+    inputs = tokenizer(list(prompts), return_tensors="pt", padding=True, truncation=False)
     if device and hasattr(inputs, "to"):
         inputs = inputs.to(device)
     output_ids = model.generate(**inputs, **gen_kwargs)

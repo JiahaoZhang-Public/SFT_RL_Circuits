@@ -77,7 +77,7 @@ Keep RL code parallel to existing SFT structure:
      - model/ref checkpoint paths, output dir
      - `K` (group size), generation params, batch sizes
      - KL coefficient `beta`, optimizer/lr, total steps
-     - max prompt/response lengths, stop tokens
+     - `max_new_tokens`, stop tokens
 
 3. **Trainer/loop**
    - New module (suggested): `sft_rl_circuits/training/grpo_trainer.py`
