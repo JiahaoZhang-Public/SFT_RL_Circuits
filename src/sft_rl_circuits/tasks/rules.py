@@ -206,6 +206,7 @@ def _color_add_subtract_rule(positive: Color, negative: Color) -> RuleSpec:
     paraphrases = (
         f"Sum the {positive.value} cards, subtract the {negative.value} cards.",
         f"Take every {positive.value} card value and minus every {negative.value} card value.",
+        f"Subtract the {negative.value} total from the {positive.value} total.",
     )
     clauses = (
         RuleClause(colors=(positive,), weight=1, aggregate=AggregateType.SUM),
@@ -242,6 +243,7 @@ def _parity_rule() -> RuleSpec:
     paraphrases = (
         "Sum odds and take away evens.",
         "Add the odd-valued cards, minus the even-valued ones.",
+        "Subtract the even-valued cards and add the odd-valued ones.",
     )
     clauses = (
         RuleClause(predicate=odd_predicate, weight=1, aggregate=AggregateType.SUM),

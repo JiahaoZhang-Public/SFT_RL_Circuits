@@ -16,7 +16,7 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
 
 from ..config.training_config import GRPOConfig as ProjectGRPOConfig
 from ..tasks.dataset import TaskDatasetBundle
-from .evaluation import AnswerPrefixParser, EvalConfig, evaluate_model_on_id
+from .evaluation import EvalConfig, OutputTagParser, evaluate_model_on_id
 from .rewards import RewardWeights, make_trl_grpo_reward_fn
 
 try:
@@ -135,7 +135,7 @@ class IDTaskEvalCallback(TrainerCallback):
             model=trainer.model,
             tokenizer=trainer.processing_class,
             dataset_bundle=self.bundle,
-            parser=AnswerPrefixParser(),
+            parser=OutputTagParser(),
             eval_config=self.eval_config,
         )
         metrics = {f"{name}_acc": m.accuracy for name, m in results.split_metrics.items()}

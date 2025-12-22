@@ -45,7 +45,8 @@ class TaskDatasetConfig:
     seed: int = 0
     id_card_count_range: Tuple[int, int] = (3, 6)
     ood_card_count_range: Tuple[int, int] = (10, 15)
-    paraphrase_probability_id: float = 0.0
+    # Paraphrase some ID examples to reduce shortcut learning on fixed surface forms.
+    paraphrase_probability_id: float = 0.3
     paraphrase_probability_ood: float = 0.6
     ood_categories: Tuple[str, ...] = DEFAULT_OOD_CATEGORIES
 

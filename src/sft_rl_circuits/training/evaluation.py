@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import abc
 from dataclasses import dataclass, field
+import re
 from typing import Dict, List, Optional, Sequence, Tuple
 
 try:
@@ -71,28 +72,84 @@ class AnswerParser(abc.ABC):
         raise NotImplementedError
 
 
-class AnswerPrefixParser(AnswerParser):
+ANALYSIS_OPEN = "<analysis>"
+ANALYSIS_CLOSE = "</analysis>"
+FINAL_OPEN = "<final>"
+FINAL_CLOSE = "</final>"
+
+
+def _extract_single_tag_content(
+    text: str, *, open_tag: str, close_tag: str, require_single_line: bool = True
+) -> Tuple[bool, Optional[str]]:
     """
-    Default parser expecting an "Answer:" prefix and returning the trailing token.
+    Extract exactly one tag pair content. Treat missing/multiple/malformed tags as invalid.
+    """
+    pattern = re.compile(
+        rf"{re.escape(open_tag)}(.*?){re.escape(close_tag)}", flags=re.DOTALL | re.IGNORECASE
+    )
+    matches = pattern.findall(text)
+    if len(matches) != 1:
+        return False, None
+
+    content = matches[0]
+    # Keep only non-empty lines.
+    lines = [line.strip() for line in content.splitlines() if line.strip()]
+    if not lines:
+        return False, None
+    if require_single_line and len(lines) != 1:
+        return False, None
+    return True, lines[0] if require_single_line else "\n".join(lines)
+
+
+class OutputTagParser(AnswerParser):
+    """
+    Parser for the stable output contract:
+
+    <analysis>...</analysis>
+    <final>ANSWER</final>
+
+    Only extracts from <final>; missing/malformed tags are treated as invalid.
     """
 
-    def __init__(self, prefix: str = "Answer:"):
-        self.prefix = prefix
+    _int_pattern = re.compile(r"^[+-]?\d+$")
 
     def parse(self, raw_output: str) -> Tuple[bool, Optional[object]]:
-        # Use the last non-empty line as the candidate.
-        lines = [line.strip() for line in raw_output.splitlines() if line.strip()]
-        candidate = lines[-1] if lines else raw_output.strip()
-        if self.prefix in candidate:
-            candidate = candidate.split(self.prefix, maxsplit=1)[-1].strip()
-        # Fallback to the last whitespace-separated token.
-        if not candidate:
+        # Many callers (HF generate / TRL adapters) operate on decoded strings that include
+        # the original prompt. Our prompts also contain literal tag strings in the *instructions*.
+        # To avoid confusing prompt instructions with the model response, try to isolate the
+        # response region by cutting after the prompt's instruction anchor, then after the first
+        # "Answer:" cue that follows it.
+        anchor = "Only put the answer inside <final> (no extra text)."
+        anchor_idx = raw_output.rfind(anchor)
+        candidate = raw_output[anchor_idx + len(anchor) :] if anchor_idx != -1 else raw_output
+
+        cue = "Answer:"
+        cue_idx = candidate.lower().find(cue.lower())
+        if cue_idx != -1:
+            candidate = candidate[cue_idx + len(cue) :]
+
+        # Require the analysis tag pair to be present (even if it's N/A).
+        ok_analysis, _ = _extract_single_tag_content(
+            candidate, open_tag=ANALYSIS_OPEN, close_tag=ANALYSIS_CLOSE, require_single_line=False
+        )
+        if not ok_analysis:
             return False, None
-        token = candidate.split()[-1]
-        try:
-            return True, int(token)
-        except ValueError:
-            return True, token.strip()
+
+        ok_final, final_text = _extract_single_tag_content(
+            candidate, open_tag=FINAL_OPEN, close_tag=FINAL_CLOSE, require_single_line=True
+        )
+        if not ok_final or final_text is None:
+            return False, None
+
+        final_text = final_text.strip()
+        if not final_text:
+            return False, None
+        if self._int_pattern.match(final_text):
+            try:
+                return True, int(final_text)
+            except ValueError:
+                return False, None
+        return True, final_text
 
 
 @dataclass
@@ -384,3 +441,7 @@ def evaluate_model_on_ood(
             split_name=split_name,
         )
     return EvalResults(split_metrics=split_metrics, generalization_gaps={})
+
+
+# Backwards-compatible alias for older code/tests.
+AnswerPrefixParser = OutputTagParser

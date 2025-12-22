@@ -49,8 +49,11 @@ def test_formatting_produces_prompt_and_target():
     formatted = formatting.format_example(example)
     assert formatted.prompt.startswith("Rule:")
     assert "Cards:" in formatted.prompt
-    assert formatted.prompt.endswith("Answer:")
-    assert formatted.target.startswith(formatting.ANSWER_PREFIX)
+    assert formatted.prompt.rstrip().endswith("Answer:")
+    assert formatted.target.startswith("<analysis>")
+    assert "</analysis>" in formatted.target
+    assert "<final>" in formatted.target
+    assert "</final>" in formatted.target
     assert formatted.metadata["rule_name"] == rule.name
     assert formatted.metadata["response_type"] == rule.response_type.value
 

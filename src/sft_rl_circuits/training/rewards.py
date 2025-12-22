@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from .evaluation import AnswerParser, AnswerPrefixParser
+from .evaluation import AnswerParser, OutputTagParser
 
 
 @dataclass(frozen=True)
@@ -110,7 +110,7 @@ def score_answer_output(
         Example metadata produced by `tasks.generators.GeneratedExample.to_dict()`.
         Must include at least: `answer`, `response_type`. May include `classification_labels`.
     parser:
-        Answer parser. Defaults to AnswerPrefixParser() (expects "Answer:" prefix).
+        Answer parser. Defaults to OutputTagParser() (expects <analysis>/<final> tags).
     weights:
         Linear weights for correctness and format validity.
     """
@@ -119,7 +119,7 @@ def score_answer_output(
     if "response_type" not in metadata:
         raise ValueError("Missing required metadata field: 'response_type'")
 
-    parser = parser or AnswerPrefixParser()
+    parser = parser or OutputTagParser()
     parsed_ok, parsed_answer = parser.parse(raw_output)
     response_type = metadata.get("response_type")  # expected: "numeric" or "classification"
     expected = metadata.get("answer")
@@ -159,7 +159,7 @@ def score_answer_outputs(
     """
     Batch helper for `score_answer_output`.
     """
-    parser = parser or AnswerPrefixParser()
+    parser = parser or OutputTagParser()
     return [
         score_answer_output(raw_output, metadata, parser=parser, weights=weights)
         for raw_output, metadata in raw_outputs_and_metadata
@@ -191,7 +191,7 @@ def make_trl_grpo_reward_fn(
         A function returning `list[float]` reward values (one per completion).
     """
 
-    parser = parser or AnswerPrefixParser()
+    parser = parser or OutputTagParser()
 
     def reward_fn(
         *,

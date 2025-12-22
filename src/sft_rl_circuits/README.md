@@ -155,6 +155,16 @@ BLUE 5
 ...
 
 Answer:
+Task type: NUMERIC
+Answer type: an integer
+Output format (must match exactly):
+<analysis>
+N/A
+</analysis>
+<final>
+ANSWER
+</final>
+Only put the answer inside <final> (no extra text).
 ```
 
 - 
@@ -196,7 +206,7 @@ Handles **Hugging Face causal LMs** and conversion to **TransformerLens** interf
         - Handle:
             - logprobs computation,
             - value head attachment if needed (e.g. for PPO),
-            - action sampling with constraints (e.g. stop at EOS or Answer: prefix).
+            - action sampling with constraints (e.g. stop at EOS or closing tags).
     - Abstracts away the low-level “model + tokenizer → RL policy” details from training scripts.
 - **conversion.py**
     - Conversion utilities between **Hugging Face models** and **TransformerLens** HookedTransformers:

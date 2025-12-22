@@ -31,7 +31,10 @@ class DummyModel:
         self.answer_map = answer_map
 
     def generate(self, prompts, **kwargs):
-        return [f"{prompt}\nAnswer: {self.answer_map[prompt]}" for prompt in prompts]
+        return [
+            f"{prompt}<analysis>\nN/A\n</analysis>\n<final>\n{self.answer_map[prompt]}\n</final>\n"
+            for prompt in prompts
+        ]
 
 
 def _build_answer_map(bundle):
@@ -179,7 +182,7 @@ def test_stop_tokens_do_not_confuse_parser():
         },
     )
     stop = "Extra"
-    text_with_stop = f"{ex.prompt}\nAnswer: 7\nExtra text"
+    text_with_stop = f"{ex.prompt}<analysis>\nN/A\n</analysis>\n<final>\n7\n</final>\nExtra text"
     model = FixedModel({ex.prompt: text_with_stop})
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
@@ -212,11 +215,11 @@ def test_invalid_numeric_output_is_not_counted_valid():
         "Formatted",
         (),
         {
-            "prompt": "Rule: x\nCards:\n\nAnswer:",
+            "prompt": "Rule: x\nCards:\n\nAnswer:\n",
             "metadata": {"answer": 5, "response_type": "numeric"},
         },
     )
-    model = FixedModel({ex.prompt: f"{ex.prompt}\nAnswer: BIG"})
+    model = FixedModel({ex.prompt: f"{ex.prompt}<analysis>\nN/A\n</analysis>\n<final>\nBIG\n</final>\n"})
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
 
@@ -238,7 +241,7 @@ def test_classification_validity_allows_label_set_but_accuracy_separate():
         "Formatted",
         (),
         {
-            "prompt": "Rule: x\nCards:\n\nAnswer:",
+            "prompt": "Rule: x\nCards:\n\nAnswer:\n",
             "metadata": {
                 "answer": "BIG",
                 "response_type": "classification",
@@ -246,7 +249,9 @@ def test_classification_validity_allows_label_set_but_accuracy_separate():
             },
         },
     )
-    model = FixedModel({ex.prompt: f"{ex.prompt}\nAnswer: SMALL"})
+    model = FixedModel(
+        {ex.prompt: f"{ex.prompt}<analysis>\nN/A\n</analysis>\n<final>\nSMALL\n</final>\n"}
+    )
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
 
@@ -270,7 +275,7 @@ def test_classification_without_labels_treats_valid_as_correct_match_only():
         "Formatted",
         (),
         {
-            "prompt": "Rule: x\nCards:\n\nAnswer:",
+            "prompt": "Rule: x\nCards:\n\nAnswer:\n",
             "metadata": {
                 "answer": "BIG",
                 "response_type": "classification",
@@ -278,7 +283,9 @@ def test_classification_without_labels_treats_valid_as_correct_match_only():
             },
         },
     )
-    model = FixedModel({ex.prompt: f"{ex.prompt}\nAnswer: SMALL"})
+    model = FixedModel(
+        {ex.prompt: f"{ex.prompt}<analysis>\nN/A\n</analysis>\n<final>\nSMALL\n</final>\n"}
+    )
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
 

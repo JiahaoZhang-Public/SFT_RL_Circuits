@@ -12,7 +12,10 @@ class DummyExample:
 
 def test_prompt_tokens_are_masked():
     tokenizer = AutoTokenizer.from_pretrained("openai-community/gpt2")
-    ex = DummyExample(prompt="Rule: Add\nCards:\nRED 1\n\nAnswer:", target="Answer: 5")
+    ex = DummyExample(
+        prompt="Rule: Add\nCards:\nRED 1\n\nAnswer:\n",
+        target="<analysis>\nN/A\n</analysis>\n<final>\n5\n</final>\n",
+    )
     tok = tokenize_formatted_example(
         example=ex,
         tokenizer=tokenizer,
@@ -29,7 +32,10 @@ def test_prompt_tokens_are_masked():
 
 def test_no_masking_when_disabled():
     tokenizer = AutoTokenizer.from_pretrained("openai-community/gpt2")
-    ex = DummyExample(prompt="Rule: Add\nCards:\nRED 1\n\nAnswer:", target="Answer: 5")
+    ex = DummyExample(
+        prompt="Rule: Add\nCards:\nRED 1\n\nAnswer:\n",
+        target="<analysis>\nN/A\n</analysis>\n<final>\n5\n</final>\n",
+    )
     tok = tokenize_formatted_example(
         example=ex,
         tokenizer=tokenizer,

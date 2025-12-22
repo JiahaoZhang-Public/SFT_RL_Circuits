@@ -10,7 +10,7 @@ from typing import Dict, List, Sequence
 import torch
 from transformers import PreTrainedTokenizerBase
 
-from ..tasks.formatting import ANSWER_PREFIX, FormattedExample
+from ..tasks.formatting import FormattedExample
 
 
 @dataclass
@@ -31,8 +31,8 @@ def tokenize_formatted_example(
     """
     Tokenize a FormattedExample and optionally mask losses on prompt tokens.
     """
-    # Build a combined text: prompt + space + target
-    combined = f"{example.prompt} {example.target[len(ANSWER_PREFIX):].strip()}"
+    # Build a combined text: prompt + target (targets are fully structured and self-contained).
+    combined = f"{example.prompt}{example.target}"
     encoded = tokenizer(
         combined,
         max_length=max_length,

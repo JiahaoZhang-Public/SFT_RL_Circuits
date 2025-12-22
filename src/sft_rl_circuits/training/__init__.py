@@ -8,6 +8,7 @@ from .evaluation import (
     EvalConfig,
     EvalResults,
     GenerationConfig,
+    OutputTagParser,
     SplitMetrics,
     compute_generalization_gaps,
     evaluate_model_on_id,
@@ -26,6 +27,7 @@ from .rewards import (
 __all__ = [
     "AnswerParser",
     "AnswerPrefixParser",
+    "OutputTagParser",
     "EvalConfig",
     "EvalResults",
     "GenerationConfig",
