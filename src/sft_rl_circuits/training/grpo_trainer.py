@@ -8,6 +8,7 @@ into the interfaces expected by TRL.
 from __future__ import annotations
 
 from dataclasses import replace
+import json
 import math
 import os
 from typing import Optional, Sequence
@@ -16,7 +17,13 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
 
 from ..config.training_config import GRPOConfig as ProjectGRPOConfig
 from ..tasks.dataset import TaskDatasetBundle
-from .evaluation import EvalConfig, OutputTagParser, evaluate_model_on_id
+from .evaluation import (
+    EvalConfig,
+    OutputTagParser,
+    evaluate_model_on_id,
+    evaluate_model_on_task,
+    evaluate_model_on_task_with_outputs,
+)
 from .rewards import RewardWeights, make_trl_grpo_reward_fn
 
 try:
@@ -130,17 +137,54 @@ class IDTaskEvalCallback(TrainerCallback):
         if trainer is None:
             return control
 
-        results = evaluate_model_on_id(
-            model=trainer.model,
-            tokenizer=trainer.processing_class,
-            dataset_bundle=self.bundle,
-            parser=OutputTagParser(),
-            eval_config=self.eval_config,
-        )
+        # Preserve historical default: if no split list is provided, only evaluate on `id_test`.
+        effective_eval = self.eval_config
+        if effective_eval.splits_to_eval is None:
+            effective_eval = replace(effective_eval, splits_to_eval=("id_test",))
+        if getattr(effective_eval, "device", None) == "auto" and hasattr(trainer.model, "device"):
+            effective_eval = replace(effective_eval, device=str(trainer.model.device))
+
+        if effective_eval.save_outputs:
+            results, outputs_by_split = evaluate_model_on_task_with_outputs(
+                model=trainer.model,
+                tokenizer=trainer.processing_class,
+                dataset_bundle=self.bundle,
+                parser=OutputTagParser(),
+                eval_config=effective_eval,
+            )
+            should_save = True
+            if hasattr(trainer, "is_world_process_zero"):
+                should_save = bool(trainer.is_world_process_zero())
+            if should_save:
+                base_dir = effective_eval.save_outputs_dir or os.path.join(args.output_dir, "eval")
+                step_dir = os.path.join(base_dir, f"step_{state.global_step:07d}")
+                os.makedirs(step_dir, exist_ok=True)
+                for split_name, records in outputs_by_split.items():
+                    path = os.path.join(step_dir, f"{split_name}.jsonl")
+                    with open(path, "w") as f:
+                        for record in records:
+                            json.dump(record, f, ensure_ascii=False)
+                            f.write("\n")
+        else:
+            if self.eval_config.splits_to_eval is None:
+                results = evaluate_model_on_id(
+                    model=trainer.model,
+                    tokenizer=trainer.processing_class,
+                    dataset_bundle=self.bundle,
+                    parser=OutputTagParser(),
+                    eval_config=effective_eval,
+                )
+            else:
+                results = evaluate_model_on_task(
+                    model=trainer.model,
+                    tokenizer=trainer.processing_class,
+                    dataset_bundle=self.bundle,
+                    parser=OutputTagParser(),
+                    eval_config=effective_eval,
+                )
+
         metrics = {f"{name}_acc": m.accuracy for name, m in results.split_metrics.items()}
-        metrics.update(
-            {f"{name}_valid": m.format_validity for name, m in results.split_metrics.items()}
-        )
+        metrics.update({f"{name}_valid": m.format_validity for name, m in results.split_metrics.items()})
         trainer.log(metrics)
         return control
 
@@ -187,7 +231,13 @@ def run_grpo(
     reward_fn = make_trl_grpo_reward_fn(weights=reward_weights, include_prompt_in_output=True)
     reward_funcs = [reward_fn]
 
-    eval_cfg = replace(cfg.eval_config, generation=cfg.resolved_generation_config())
+    # Evaluation config is separately tunable from training generation.
+    # By default we inherit stop tokens from GRPOConfig unless explicitly overridden.
+    eval_cfg = cfg.eval_config
+    if cfg.stop_tokens and (eval_cfg.generation.stop_tokens is None):
+        eval_cfg = replace(
+            eval_cfg, generation=replace(eval_cfg.generation, stop_tokens=list(cfg.stop_tokens))
+        )
     eval_callback = IDTaskEvalCallback(bundle=bundle, eval_config=eval_cfg)
     callback_list = list(callbacks) if callbacks is not None else []
     callback_list.append(eval_callback)

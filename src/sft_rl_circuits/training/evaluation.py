@@ -16,7 +16,7 @@ from __future__ import annotations
 import abc
 from dataclasses import dataclass, field
 import re
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, TypedDict, Union
 
 try:
     import torch
@@ -26,7 +26,7 @@ except ImportError:
 
 @dataclass
 class GenerationConfig:
-    max_new_tokens: int = 8
+    max_new_tokens: int = 128
     do_sample: bool = False
     temperature: float = 1.0
     top_k: Optional[int] = None
@@ -48,11 +48,13 @@ class GenerationConfig:
 
 @dataclass
 class EvalConfig:
-    device: str = "cpu"
-    batch_size: int = 4
+    device: str = "auto"
+    batch_size: int = 16
     max_examples_per_split: Optional[int] = None
     splits_to_eval: Optional[Tuple[str, ...]] = None
     generation: GenerationConfig = field(default_factory=GenerationConfig)
+    save_outputs: bool = False
+    save_outputs_dir: Optional[str] = None
 
 
 class AnswerParser(abc.ABC):
@@ -163,6 +165,38 @@ class SplitMetrics:
 class EvalResults:
     split_metrics: Dict[str, SplitMetrics]
     generalization_gaps: Dict[str, float] = field(default_factory=dict)
+
+
+class ExampleEvalRecord(TypedDict, total=False):
+    split: str
+    index: int
+    prompt: str
+    raw_output: str
+    parsed_ok: bool
+    parsed_answer: Optional[Union[int, str]]
+    expected_answer: Optional[Union[int, str]]
+    response_type: Optional[str]
+    classification_labels: Optional[Sequence[object]]
+    format_valid: bool
+    correct: bool
+    metadata: Dict[str, object]
+
+
+def _compact_metadata(metadata: Dict[str, object]) -> Dict[str, object]:
+    """
+    Keep eval artifacts readable by excluding large intermediates.
+    """
+    keep = (
+        "rule_name",
+        "rule_text",
+        "cards",
+        "answer",
+        "response_type",
+        "classification_labels",
+        "paraphrased",
+        "split",
+    )
+    return {k: metadata[k] for k in keep if k in metadata}
 
 
 def _canonicalize_answer(value: object) -> object:
@@ -326,6 +360,81 @@ def evaluate_split(
     )
 
 
+def evaluate_split_with_outputs(
+    model,
+    tokenizer,
+    examples: Sequence[object],
+    parser: AnswerParser,
+    eval_config: EvalConfig,
+    split_name: str,
+) -> Tuple[SplitMetrics, List[ExampleEvalRecord]]:
+    max_examples = eval_config.max_examples_per_split
+    if max_examples is not None:
+        examples = examples[:max_examples]
+
+    total = len(examples)
+    if total == 0:
+        return (
+            SplitMetrics(split_name=split_name, n_examples=0, accuracy=0.0, format_validity=0.0),
+            [],
+        )
+
+    correct = 0
+    valid = 0
+    records: List[ExampleEvalRecord] = []
+    batch_size = max(1, eval_config.batch_size)
+    generation_config = eval_config.generation
+
+    for start in range(0, total, batch_size):
+        batch = examples[start : start + batch_size]
+        prompts = [_get_prompt(ex) for ex in batch]
+        model_outputs = _generate_text(
+            model, tokenizer, prompts, generation_config, eval_config.device
+        )
+        for offset, (ex, raw_output) in enumerate(zip(batch, model_outputs)):
+            metadata = _get_metadata(ex)
+            is_valid, parsed = parser.parse(raw_output)
+            response_type = metadata.get("response_type")
+            expected = metadata.get("answer")
+            labels = metadata.get("classification_labels")
+            format_valid = bool(
+                is_valid
+                and _is_semantically_valid(parsed, response_type, expected, labels)
+            )
+            is_correct = bool(
+                format_valid and _canonicalize_answer(parsed) == _canonicalize_answer(expected)
+            )
+            if format_valid:
+                valid += 1
+            if is_correct:
+                correct += 1
+
+            record: ExampleEvalRecord = {
+                "split": split_name,
+                "index": start + offset,
+                "prompt": _get_prompt(ex),
+                "raw_output": raw_output,
+                "parsed_ok": bool(is_valid),
+                "parsed_answer": parsed if isinstance(parsed, (int, str)) else None,
+                "expected_answer": expected if isinstance(expected, (int, str)) else None,
+                "response_type": str(response_type) if response_type is not None else None,
+                "classification_labels": labels if isinstance(labels, Sequence) else None,
+                "format_valid": format_valid,
+                "correct": is_correct,
+                "metadata": _compact_metadata(metadata),
+            }
+            records.append(record)
+
+    accuracy = correct / total
+    format_validity = valid / total
+    return (
+        SplitMetrics(
+            split_name=split_name, n_examples=total, accuracy=accuracy, format_validity=format_validity
+        ),
+        records,
+    )
+
+
 def compute_generalization_gaps(
     split_metrics: Dict[str, SplitMetrics],
     id_split_name: str = "id_test",
@@ -374,6 +483,44 @@ def evaluate_model_on_task(
 
     gaps = compute_generalization_gaps(split_metrics, id_split_name="id_test")
     return EvalResults(split_metrics=split_metrics, generalization_gaps=gaps)
+
+
+def evaluate_model_on_task_with_outputs(
+    model,
+    tokenizer,
+    dataset_bundle,
+    parser: AnswerParser,
+    eval_config: Optional[EvalConfig] = None,
+) -> Tuple[EvalResults, Dict[str, List[ExampleEvalRecord]]]:
+    eval_config = eval_config or EvalConfig()
+    split_metrics: Dict[str, SplitMetrics] = {}
+    outputs_by_split: Dict[str, List[ExampleEvalRecord]] = {}
+
+    candidate_splits: List[Tuple[str, Sequence[object]]] = []
+    if hasattr(dataset_bundle, "id_test"):
+        candidate_splits.append(("id_test", dataset_bundle.id_test.formatted))
+    if hasattr(dataset_bundle, "ood"):
+        for name, split in dataset_bundle.ood.items():
+            candidate_splits.append((f"ood_{name}", split.formatted))
+
+    if eval_config.splits_to_eval is not None:
+        allowed = set(eval_config.splits_to_eval)
+        candidate_splits = [(name, data) for name, data in candidate_splits if name in allowed]
+
+    for split_name, split_examples in candidate_splits:
+        metrics, records = evaluate_split_with_outputs(
+            model=model,
+            tokenizer=tokenizer,
+            examples=split_examples,
+            parser=parser,
+            eval_config=eval_config,
+            split_name=split_name,
+        )
+        split_metrics[split_name] = metrics
+        outputs_by_split[split_name] = records
+
+    gaps = compute_generalization_gaps(split_metrics, id_split_name="id_test")
+    return EvalResults(split_metrics=split_metrics, generalization_gaps=gaps), outputs_by_split
 
 
 def evaluate_model_on_id(

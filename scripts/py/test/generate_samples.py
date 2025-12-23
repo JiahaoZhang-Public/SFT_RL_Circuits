@@ -15,15 +15,17 @@ def main() -> None:
 
     print("=== Train examples ===")
     for ex in bundle.train.formatted:
-        print(ex.prompt)
-        print(ex.target)
-        print("---")
+        print(f"Prompt: -------------------------------- \n{ex.prompt}")
+        print("--------------------------------")
+        print(f"Target: -------------------------------- \n{ex.target}")
+        print("--------------------------------")
 
     print("=== OOD (length_shift) ===")
     for ex in bundle.ood["length_shift"].formatted:
-        print(ex.prompt)
-        print(ex.target)
-        print("---")
+        print(f"Prompt: -------------------------------- \n{ex.prompt}")
+        print("--------------------------------")
+        print(f"Target: -------------------------------- \n{ex.target}")
+        print("--------------------------------")
 
 
 if __name__ == "__main__":

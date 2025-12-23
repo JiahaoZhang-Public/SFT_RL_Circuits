@@ -4,6 +4,9 @@ Simple SFT training loop built on Hugging Face Trainer.
 
 from __future__ import annotations
 
+from dataclasses import replace
+import json
+import os
 from typing import Dict, Optional, Sequence
 
 import inspect
@@ -18,7 +21,13 @@ from transformers import (
 
 from ..config.training_config import SFTConfig
 from ..tasks.dataset import TaskDatasetBundle
-from .evaluation import EvalConfig, OutputTagParser, evaluate_model_on_id
+from .evaluation import (
+    EvalConfig,
+    OutputTagParser,
+    evaluate_model_on_id,
+    evaluate_model_on_task,
+    evaluate_model_on_task_with_outputs,
+ )
 from .tokenization import TokenizedExample, collate_tokenized, tokenize_formatted_example
 
 
@@ -155,15 +164,67 @@ def run_sft(
     parser = OutputTagParser()
     eval_config = eval_config or cfg.eval_config
 
+    def _save_eval_outputs(step: int, outputs_by_split) -> None:
+        base_dir = eval_config.save_outputs_dir or os.path.join(cfg.output_dir, "eval")
+        step_dir = os.path.join(base_dir, f"step_{step:07d}")
+        os.makedirs(step_dir, exist_ok=True)
+        for split_name, records in outputs_by_split.items():
+            path = os.path.join(step_dir, f"{split_name}.jsonl")
+            with open(path, "w") as f:
+                for record in records:
+                    json.dump(record, f, ensure_ascii=False)
+                    f.write("\n")
+
+    trainer_ref: Dict[str, object] = {}
+
     def compute_metrics(_) -> Dict[str, float]:
-        results = evaluate_model_on_id(
-            model=model,
-            tokenizer=tokenizer,
-            dataset_bundle=bundle,
-            parser=parser,
-            eval_config=eval_config,
-        )
-        return {f"{name}_acc": m.accuracy for name, m in results.split_metrics.items()}
+        # Preserve historical default: if no split list is provided, only evaluate on `id_test`.
+        effective_eval = eval_config
+        if effective_eval.splits_to_eval is None:
+            effective_eval = replace(effective_eval, splits_to_eval=("id_test",))
+        if getattr(effective_eval, "device", None) == "auto" and hasattr(model, "device"):
+            effective_eval = replace(effective_eval, device=str(model.device))
+
+        if effective_eval.save_outputs:
+            results, outputs_by_split = evaluate_model_on_task_with_outputs(
+                model=model,
+                tokenizer=tokenizer,
+                dataset_bundle=bundle,
+                parser=parser,
+                eval_config=effective_eval,
+            )
+            step = 0
+            trainer_obj = trainer_ref.get("trainer")
+            if trainer_obj is not None and hasattr(trainer_obj, "state"):
+                step = int(getattr(trainer_obj.state, "global_step", 0))
+            should_save = True
+            if trainer_obj is not None and hasattr(trainer_obj, "is_world_process_zero"):
+                should_save = bool(trainer_obj.is_world_process_zero())
+            if should_save:
+                _save_eval_outputs(step, outputs_by_split)
+        else:
+            if eval_config.splits_to_eval is None:
+                results = evaluate_model_on_id(
+                    model=model,
+                    tokenizer=tokenizer,
+                    dataset_bundle=bundle,
+                    parser=parser,
+                    eval_config=effective_eval,
+                )
+            else:
+                results = evaluate_model_on_task(
+                    model=model,
+                    tokenizer=tokenizer,
+                    dataset_bundle=bundle,
+                    parser=parser,
+                    eval_config=effective_eval,
+                )
+
+        metrics: Dict[str, float] = {}
+        for name, m in results.split_metrics.items():
+            metrics[f"{name}_acc"] = m.accuracy
+            metrics[f"{name}_valid"] = m.format_validity
+        return metrics
 
     trainer = Trainer(
         model=model,
@@ -174,6 +235,7 @@ def run_sft(
         tokenizer=tokenizer,
         compute_metrics=compute_metrics,
     )
+    trainer_ref["trainer"] = trainer
 
     trainer.train()
     trainer.save_model(cfg.output_dir)

@@ -7,6 +7,7 @@ from .evaluation import (
     AnswerPrefixParser,
     EvalConfig,
     EvalResults,
+    ExampleEvalRecord,
     GenerationConfig,
     OutputTagParser,
     SplitMetrics,
@@ -15,6 +16,8 @@ from .evaluation import (
     evaluate_model_on_ood,
     evaluate_model_on_task,
     evaluate_split,
+    evaluate_model_on_task_with_outputs,
+    evaluate_split_with_outputs,
 )
 from .rewards import (
     RewardResult,
@@ -30,6 +33,7 @@ __all__ = [
     "OutputTagParser",
     "EvalConfig",
     "EvalResults",
+    "ExampleEvalRecord",
     "GenerationConfig",
     "SplitMetrics",
     "compute_generalization_gaps",
@@ -37,6 +41,8 @@ __all__ = [
     "evaluate_model_on_ood",
     "evaluate_model_on_task",
     "evaluate_split",
+    "evaluate_model_on_task_with_outputs",
+    "evaluate_split_with_outputs",
     "RewardResult",
     "RewardWeights",
     "make_trl_grpo_reward_fn",
