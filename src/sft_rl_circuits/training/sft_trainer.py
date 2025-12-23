@@ -27,7 +27,8 @@ from .evaluation import (
     evaluate_model_on_id,
     evaluate_model_on_task,
     evaluate_model_on_task_with_outputs,
- )
+)
+from .output_contract import ensure_output_contract_tokens
 from .tokenization import TokenizedExample, collate_tokenized, tokenize_formatted_example
 
 
@@ -155,6 +156,7 @@ def run_sft(
     tokenizer = tokenizer or AutoTokenizer.from_pretrained(cfg.model_name)
     model = model or AutoModelForCausalLM.from_pretrained(cfg.model_name)
     _ensure_pad_token(tokenizer, model)
+    ensure_output_contract_tokens(tokenizer, model=model)
 
     train_ds, val_ds = build_datasets_for_sft(bundle, tokenizer, cfg)
     training_args = _build_training_args(cfg)
@@ -239,4 +241,6 @@ def run_sft(
 
     trainer.train()
     trainer.save_model(cfg.output_dir)
+    if hasattr(tokenizer, "save_pretrained"):
+        tokenizer.save_pretrained(cfg.output_dir)
     return trainer

@@ -38,7 +38,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--no-mask-prompt-loss", dest="mask_prompt_loss", action="store_false")
     parser.add_argument("--seed", type=int, default=0, help="Dataset seed.")
     parser.add_argument(
-        "--include-ood", action="store_true", default=True, help="Include OOD splits to evaluate, this will not be used for training."
+        "--include-ood",
+        action="store_true",
+        default=True,
+        help="Include OOD splits to evaluate, this will not be used for training.",
     )
     parser.add_argument("--no-ood", dest="include_ood", action="store_false")
     parser.add_argument(

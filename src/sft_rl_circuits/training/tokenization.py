@@ -11,6 +11,7 @@ import torch
 from transformers import PreTrainedTokenizerBase
 
 from ..tasks.formatting import FormattedExample
+from .output_contract import OUTPUT_SPECIAL_TOKENS
 
 
 @dataclass
@@ -29,7 +30,10 @@ def tokenize_formatted_example(
     mask_prompt_loss: bool = True,
 ) -> TokenizedExample:
     """
-    Tokenize a FormattedExample and optionally mask losses on prompt tokens.
+    Tokenize a FormattedExample and mask losses so training starts at `<analysis>`.
+
+    We want SFT to teach the model the *full output format*:
+    `<analysis> ... </analysis> <final> ... </final>`, including the closing `</final>` stop token.
     """
     # Build a combined text: prompt + target (targets are fully structured and self-contained).
     combined = f"{example.prompt}{example.target}"
@@ -44,7 +48,16 @@ def tokenize_formatted_example(
     attention_mask = encoded["attention_mask"]
     labels = input_ids.copy()
 
-    if mask_prompt_loss:
+    # Force loss to start at the target's `<analysis>` token.
+    # Note: the prompt instructions also contain these tags, so we use the *last* occurrence.
+    analysis_token = OUTPUT_SPECIAL_TOKENS[0]
+    analysis_id = tokenizer.convert_tokens_to_ids(analysis_token)
+    analysis_positions = [idx for idx, tok_id in enumerate(input_ids) if tok_id == analysis_id]
+    if analysis_positions:
+        loss_start = analysis_positions[-1]
+        labels[:loss_start] = [-100] * loss_start
+    elif mask_prompt_loss:
+        # Fallback for cases where special tokens are not registered.
         prompt_ids = tokenizer(example.prompt, add_special_tokens=False)["input_ids"]
         prompt_len = min(len(prompt_ids), len(labels))
         labels[:prompt_len] = [-100] * prompt_len

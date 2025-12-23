@@ -13,7 +13,11 @@ import argparse
 from typing import Dict, List, Tuple
 
 from sft_rl_circuits.training import OutputTagParser
-from sft_rl_circuits.training.rewards import RewardWeights, make_trl_grpo_reward_fn, score_answer_output
+from sft_rl_circuits.training.rewards import (
+    RewardWeights,
+    make_trl_grpo_reward_fn,
+    score_answer_output,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -33,7 +37,9 @@ def _wrap(answer_text: str, analysis_text: str = "N/A") -> str:
 
 def _print_case(name: str, raw_output: str, metadata: Dict[str, object], weights: RewardWeights):
     result = score_answer_output(raw_output, metadata, parser=OutputTagParser(), weights=weights)
-    print(f"[{name}] reward={result.reward:.3f} correct={result.correct} valid={result.format_valid}")
+    print(
+        f"[{name}] reward={result.reward:.3f} correct={result.correct} valid={result.format_valid}"
+    )
     print(f"  parsed_ok={result.parsed_ok} parsed_answer={result.parsed_answer!r}")
     print(f"  expected={metadata.get('answer')!r} response_type={metadata.get('response_type')!r}")
 
@@ -97,7 +103,9 @@ def main() -> int:
         _print_case(name, raw, meta, weights)
 
     print("\n=== make_trl_grpo_reward_fn adapter cases ===")
-    reward_fn = make_trl_grpo_reward_fn(weights=weights, parser=OutputTagParser(), include_prompt_in_output=True)
+    reward_fn = make_trl_grpo_reward_fn(
+        weights=weights, parser=OutputTagParser(), include_prompt_in_output=True
+    )
     prompt = "Rule: x\nCards:\n...\n\nAnswer:\n"
     rewards = reward_fn(
         prompts=[prompt, prompt],
@@ -113,4 +121,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

@@ -23,6 +23,8 @@ try:
 except ImportError:
     torch = None  # type: ignore
 
+from .output_contract import FINAL_CLOSE_TOKEN, final_close_token_id
+
 
 @dataclass
 class GenerationConfig:
@@ -300,17 +302,45 @@ def _generate_text(
     device: str,
 ) -> List[str]:
     gen_kwargs = gen_config.to_generate_kwargs()
+    # Prefer stopping on the atomic `</final>` token if it exists in the tokenizer.
+    final_id = final_close_token_id(tokenizer)
+    if final_id is not None:
+        eos_ids: List[int] = [final_id]
+        eos = getattr(tokenizer, "eos_token_id", None)
+        if isinstance(eos, int) and eos not in eos_ids:
+            eos_ids.append(int(eos))
+        gen_kwargs["eos_token_id"] = eos_ids if len(eos_ids) > 1 else eos_ids[0]
+
     # If torch is unavailable or the model opts into text-only generation, call generate with raw prompts.
     if getattr(model, "text_only_generate", False) or torch is None:
         outputs = model.generate(prompts, **gen_kwargs)
-        return _apply_stop_tokens(outputs, gen_config.stop_tokens, prompts)
+        # Fallback: if eos didn't fire, truncate after the first `</final>` occurrence (inclusive).
+        cleaned = _apply_stop_tokens(outputs, gen_config.stop_tokens, prompts)
+        return [_truncate_after_final_close(text, prompt) for text, prompt in zip(cleaned, prompts)]
 
     inputs = tokenizer(list(prompts), return_tensors="pt", padding=True, truncation=False)
     if device and hasattr(inputs, "to"):
         inputs = inputs.to(device)
     output_ids = model.generate(**inputs, **gen_kwargs)
     decoded = _decode_outputs(output_ids, tokenizer)
-    return _apply_stop_tokens(decoded, gen_config.stop_tokens, prompts)
+    cleaned = _apply_stop_tokens(decoded, gen_config.stop_tokens, prompts)
+    return [_truncate_after_final_close(text, prompt) for text, prompt in zip(cleaned, prompts)]
+
+
+def _truncate_after_final_close(text: str, prompt: str) -> str:
+    """
+    String-level fallback to stop after `</final>` (inclusive).
+
+    We only search in the generated suffix to avoid matching the prompt instructions.
+    """
+    suffix = text[len(prompt) :] if text.startswith(prompt) else text
+    idx = suffix.find(FINAL_CLOSE_TOKEN)
+    if idx == -1:
+        return text
+    end = idx + len(FINAL_CLOSE_TOKEN)
+    if text.startswith(prompt):
+        return prompt + suffix[:end]
+    return suffix[:end]
 
 
 def evaluate_split(
@@ -398,8 +428,7 @@ def evaluate_split_with_outputs(
             expected = metadata.get("answer")
             labels = metadata.get("classification_labels")
             format_valid = bool(
-                is_valid
-                and _is_semantically_valid(parsed, response_type, expected, labels)
+                is_valid and _is_semantically_valid(parsed, response_type, expected, labels)
             )
             is_correct = bool(
                 format_valid and _canonicalize_answer(parsed) == _canonicalize_answer(expected)
@@ -429,7 +458,10 @@ def evaluate_split_with_outputs(
     format_validity = valid / total
     return (
         SplitMetrics(
-            split_name=split_name, n_examples=total, accuracy=accuracy, format_validity=format_validity
+            split_name=split_name,
+            n_examples=total,
+            accuracy=accuracy,
+            format_validity=format_validity,
         ),
         records,
     )

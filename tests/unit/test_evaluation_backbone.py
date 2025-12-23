@@ -219,7 +219,9 @@ def test_invalid_numeric_output_is_not_counted_valid():
             "metadata": {"answer": 5, "response_type": "numeric"},
         },
     )
-    model = FixedModel({ex.prompt: f"{ex.prompt}<analysis>\nN/A\n</analysis>\n<final>\nBIG\n</final>\n"})
+    model = FixedModel(
+        {ex.prompt: f"{ex.prompt}<analysis>\nN/A\n</analysis>\n<final>\nBIG\n</final>\n"}
+    )
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
 

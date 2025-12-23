@@ -24,6 +24,7 @@ from .evaluation import (
     evaluate_model_on_task,
     evaluate_model_on_task_with_outputs,
 )
+from .output_contract import ensure_output_contract_tokens
 from .rewards import RewardWeights, make_trl_grpo_reward_fn
 
 try:
@@ -184,7 +185,9 @@ class IDTaskEvalCallback(TrainerCallback):
                 )
 
         metrics = {f"{name}_acc": m.accuracy for name, m in results.split_metrics.items()}
-        metrics.update({f"{name}_valid": m.format_validity for name, m in results.split_metrics.items()})
+        metrics.update(
+            {f"{name}_valid": m.format_validity for name, m in results.split_metrics.items()}
+        )
         trainer.log(metrics)
         return control
 
@@ -224,6 +227,7 @@ def run_grpo(
     tokenizer = tokenizer or AutoTokenizer.from_pretrained(cfg.policy_model_name_or_path)
     model = model or AutoModelForCausalLM.from_pretrained(cfg.policy_model_name_or_path)
     _ensure_pad_token(tokenizer, model)
+    ensure_output_contract_tokens(tokenizer, model=model)
 
     train_dataset = bundle.train.to_hf_grpo_dataset()
     args = build_trl_grpo_args(cfg)
@@ -254,6 +258,8 @@ def run_grpo(
 
     trainer.train()
     trainer.save_model(cfg.output_dir)
+    if hasattr(tokenizer, "save_pretrained"):
+        tokenizer.save_pretrained(cfg.output_dir)
     return trainer
 
 
