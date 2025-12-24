@@ -8,8 +8,9 @@ logic directly.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field, replace
-from typing import Tuple
+from typing import Any, Dict, Tuple
 
 from ..tasks import dataset as task_dataset
 from ..tasks import rules
@@ -61,3 +62,44 @@ def build_datasets(config: TaskConfig) -> task_dataset.TaskDatasetBundle:
     """
     ds_config = config.to_dataset_config()
     return task_dataset.build_task_datasets(ds_config)
+
+
+def task_config_from_dict(data: Dict[str, Any]) -> TaskConfig:
+    """
+    Build a `TaskConfig` from a JSON-serializable dict (e.g. saved via `dataclasses.asdict`).
+    """
+    dataset_raw = data.get("dataset", {})
+    rules_raw = data.get("rules", {})
+
+    # Coerce tuple-typed fields which become lists in JSON.
+    dataset_raw = dict(dataset_raw)
+    for key in ("id_card_count_range", "ood_card_count_range", "ood_categories"):
+        if key in dataset_raw and dataset_raw[key] is not None:
+            dataset_raw[key] = tuple(dataset_raw[key])
+
+    rules_raw = dict(rules_raw)
+    for key in ("id_rule_names", "ood_categories"):
+        if key in rules_raw and rules_raw[key] is not None:
+            rules_raw[key] = tuple(rules_raw[key])
+
+    return TaskConfig(
+        dataset=task_dataset.TaskDatasetConfig(**dataset_raw),
+        rules=RuleSelectionConfig(**rules_raw),
+    )
+
+
+def load_task_config(path: str) -> TaskConfig:
+    with open(path) as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError("Task config JSON must be an object.")
+    return task_config_from_dict(data)
+
+
+__all__ = [
+    "RuleSelectionConfig",
+    "TaskConfig",
+    "build_datasets",
+    "load_task_config",
+    "task_config_from_dict",
+]

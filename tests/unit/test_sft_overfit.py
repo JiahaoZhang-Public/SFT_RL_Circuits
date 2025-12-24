@@ -14,11 +14,11 @@ def test_overfit_tiny_batch(monkeypatch):
 
     # Build very small dataset
     sft_cfg = SFTConfig(
-        model_name="openai-community/gpt2",
+        model_name_or_path="openai-community/gpt2",
         max_steps=2,
         per_device_train_batch_size=2,
-        per_device_eval_batch_size=2,
-        max_seq_length=64,
+        eval_batch_size=2,
+        max_length=64,
         logging_steps=1,
         eval_steps=2,
         save_steps=10,

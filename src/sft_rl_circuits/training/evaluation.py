@@ -48,17 +48,6 @@ class GenerationConfig:
         return kwargs
 
 
-@dataclass
-class EvalConfig:
-    device: str = "auto"
-    batch_size: int = 16
-    max_examples_per_split: Optional[int] = None
-    splits_to_eval: Optional[Tuple[str, ...]] = None
-    generation: GenerationConfig = field(default_factory=GenerationConfig)
-    save_outputs: bool = False
-    save_outputs_dir: Optional[str] = None
-
-
 class AnswerParser(abc.ABC):
     @abc.abstractmethod
     def parse(self, raw_output: str) -> Tuple[bool, Optional[object]]:
@@ -300,6 +289,8 @@ def _generate_text(
     prompts: Sequence[str],
     gen_config: GenerationConfig,
     device: str,
+    *,
+    max_length: Optional[int] = None,
 ) -> List[str]:
     gen_kwargs = gen_config.to_generate_kwargs()
     # Prefer stopping on the atomic `</final>` token if it exists in the tokenizer.
@@ -311,6 +302,21 @@ def _generate_text(
             eos_ids.append(int(eos))
         gen_kwargs["eos_token_id"] = eos_ids if len(eos_ids) > 1 else eos_ids[0]
 
+    max_prompt_length: Optional[int] = None
+    if max_length is not None:
+        max_prompt_length = max(1, int(max_length) - int(gen_config.max_new_tokens))
+
+    if max_prompt_length is not None:
+        # Ensure prompt + generated tokens stays within `max_length` by truncating prompts.
+        prompt_enc = tokenizer(
+            list(prompts),
+            padding=False,
+            truncation=True,
+            max_length=max_prompt_length,
+            return_tensors=None,
+        )
+        prompts = tokenizer.batch_decode(prompt_enc["input_ids"], skip_special_tokens=True)
+
     # If torch is unavailable or the model opts into text-only generation, call generate with raw prompts.
     if getattr(model, "text_only_generate", False) or torch is None:
         outputs = model.generate(prompts, **gen_kwargs)
@@ -318,7 +324,13 @@ def _generate_text(
         cleaned = _apply_stop_tokens(outputs, gen_config.stop_tokens, prompts)
         return [_truncate_after_final_close(text, prompt) for text, prompt in zip(cleaned, prompts)]
 
-    inputs = tokenizer(list(prompts), return_tensors="pt", padding=True, truncation=False)
+    inputs = tokenizer(
+        list(prompts),
+        return_tensors="pt",
+        padding=True,
+        truncation=max_prompt_length is not None,
+        max_length=max_prompt_length,
+    )
     if device and hasattr(inputs, "to"):
         inputs = inputs.to(device)
     output_ids = model.generate(**inputs, **gen_kwargs)
@@ -348,10 +360,14 @@ def evaluate_split(
     tokenizer,
     examples: Sequence[object],
     parser: AnswerParser,
-    eval_config: EvalConfig,
     split_name: str,
+    *,
+    generation_config: GenerationConfig,
+    max_length: Optional[int] = None,
+    batch_size: int = 16,
+    max_examples: Optional[int] = None,
+    device: Optional[str] = None,
 ) -> SplitMetrics:
-    max_examples = eval_config.max_examples_per_split
     if max_examples is not None:
         examples = examples[:max_examples]
 
@@ -361,14 +377,15 @@ def evaluate_split(
 
     correct = 0
     valid = 0
-    batch_size = max(1, eval_config.batch_size)
-    generation_config = eval_config.generation
+    batch_size = max(1, int(batch_size))
+    if device is None:
+        device = str(getattr(model, "device", "cpu"))
 
     for start in range(0, total, batch_size):
         batch = examples[start : start + batch_size]
         prompts = [_get_prompt(ex) for ex in batch]
         model_outputs = _generate_text(
-            model, tokenizer, prompts, generation_config, eval_config.device
+            model, tokenizer, prompts, generation_config, device, max_length=max_length
         )
         for ex, raw_output in zip(batch, model_outputs):
             metadata = _get_metadata(ex)
@@ -395,10 +412,14 @@ def evaluate_split_with_outputs(
     tokenizer,
     examples: Sequence[object],
     parser: AnswerParser,
-    eval_config: EvalConfig,
     split_name: str,
+    *,
+    generation_config: GenerationConfig,
+    max_length: Optional[int] = None,
+    batch_size: int = 16,
+    max_examples: Optional[int] = None,
+    device: Optional[str] = None,
 ) -> Tuple[SplitMetrics, List[ExampleEvalRecord]]:
-    max_examples = eval_config.max_examples_per_split
     if max_examples is not None:
         examples = examples[:max_examples]
 
@@ -412,14 +433,15 @@ def evaluate_split_with_outputs(
     correct = 0
     valid = 0
     records: List[ExampleEvalRecord] = []
-    batch_size = max(1, eval_config.batch_size)
-    generation_config = eval_config.generation
+    batch_size = max(1, int(batch_size))
+    if device is None:
+        device = str(getattr(model, "device", "cpu"))
 
     for start in range(0, total, batch_size):
         batch = examples[start : start + batch_size]
         prompts = [_get_prompt(ex) for ex in batch]
         model_outputs = _generate_text(
-            model, tokenizer, prompts, generation_config, eval_config.device
+            model, tokenizer, prompts, generation_config, device, max_length=max_length
         )
         for offset, (ex, raw_output) in enumerate(zip(batch, model_outputs)):
             metadata = _get_metadata(ex)
@@ -486,9 +508,15 @@ def evaluate_model_on_task(
     tokenizer,
     dataset_bundle,
     parser: AnswerParser,
-    eval_config: Optional[EvalConfig] = None,
+    *,
+    generation_config: Optional[GenerationConfig] = None,
+    max_length: Optional[int] = None,
+    batch_size: int = 16,
+    max_examples_per_split: Optional[int] = None,
+    splits_to_eval: Optional[Tuple[str, ...]] = None,
+    device: Optional[str] = None,
 ) -> EvalResults:
-    eval_config = eval_config or EvalConfig()
+    generation_config = generation_config or GenerationConfig()
     split_metrics: Dict[str, SplitMetrics] = {}
 
     # Collect splits from bundle. Expected attributes: id_test, ood (dict of splits).
@@ -499,8 +527,8 @@ def evaluate_model_on_task(
         for name, split in dataset_bundle.ood.items():
             candidate_splits.append((f"ood_{name}", split.formatted))
 
-    if eval_config.splits_to_eval is not None:
-        allowed = set(eval_config.splits_to_eval)
+    if splits_to_eval is not None:
+        allowed = set(splits_to_eval)
         candidate_splits = [(name, data) for name, data in candidate_splits if name in allowed]
 
     for split_name, split_examples in candidate_splits:
@@ -509,8 +537,12 @@ def evaluate_model_on_task(
             tokenizer=tokenizer,
             examples=split_examples,
             parser=parser,
-            eval_config=eval_config,
             split_name=split_name,
+            generation_config=generation_config,
+            max_length=max_length,
+            batch_size=batch_size,
+            max_examples=max_examples_per_split,
+            device=device,
         )
 
     gaps = compute_generalization_gaps(split_metrics, id_split_name="id_test")
@@ -522,9 +554,15 @@ def evaluate_model_on_task_with_outputs(
     tokenizer,
     dataset_bundle,
     parser: AnswerParser,
-    eval_config: Optional[EvalConfig] = None,
+    *,
+    generation_config: Optional[GenerationConfig] = None,
+    max_length: Optional[int] = None,
+    batch_size: int = 16,
+    max_examples_per_split: Optional[int] = None,
+    splits_to_eval: Optional[Tuple[str, ...]] = None,
+    device: Optional[str] = None,
 ) -> Tuple[EvalResults, Dict[str, List[ExampleEvalRecord]]]:
-    eval_config = eval_config or EvalConfig()
+    generation_config = generation_config or GenerationConfig()
     split_metrics: Dict[str, SplitMetrics] = {}
     outputs_by_split: Dict[str, List[ExampleEvalRecord]] = {}
 
@@ -535,8 +573,8 @@ def evaluate_model_on_task_with_outputs(
         for name, split in dataset_bundle.ood.items():
             candidate_splits.append((f"ood_{name}", split.formatted))
 
-    if eval_config.splits_to_eval is not None:
-        allowed = set(eval_config.splits_to_eval)
+    if splits_to_eval is not None:
+        allowed = set(splits_to_eval)
         candidate_splits = [(name, data) for name, data in candidate_splits if name in allowed]
 
     for split_name, split_examples in candidate_splits:
@@ -545,8 +583,12 @@ def evaluate_model_on_task_with_outputs(
             tokenizer=tokenizer,
             examples=split_examples,
             parser=parser,
-            eval_config=eval_config,
             split_name=split_name,
+            generation_config=generation_config,
+            max_length=max_length,
+            batch_size=batch_size,
+            max_examples=max_examples_per_split,
+            device=device,
         )
         split_metrics[split_name] = metrics
         outputs_by_split[split_name] = records
@@ -560,15 +602,20 @@ def evaluate_model_on_id(
     tokenizer,
     dataset_bundle,
     parser: AnswerParser,
-    eval_config: Optional[EvalConfig] = None,
     id_split_name: str = "id_test",
+    *,
+    generation_config: Optional[GenerationConfig] = None,
+    max_length: Optional[int] = None,
+    batch_size: int = 16,
+    max_examples: Optional[int] = None,
+    device: Optional[str] = None,
 ) -> EvalResults:
     """
     Evaluate only the in-distribution test split.
 
     Returns an EvalResults containing a single split metric (by default, "id_test").
     """
-    eval_config = eval_config or EvalConfig()
+    generation_config = generation_config or GenerationConfig()
     if not hasattr(dataset_bundle, "id_test"):
         raise ValueError("Dataset bundle is missing required attribute 'id_test'.")
     split = getattr(dataset_bundle, "id_test")
@@ -577,8 +624,12 @@ def evaluate_model_on_id(
         tokenizer=tokenizer,
         examples=split.formatted,
         parser=parser,
-        eval_config=eval_config,
         split_name=id_split_name,
+        generation_config=generation_config,
+        max_length=max_length,
+        batch_size=batch_size,
+        max_examples=max_examples,
+        device=device,
     )
     split_metrics = {id_split_name: metrics}
     gaps = compute_generalization_gaps(split_metrics, id_split_name=id_split_name)
@@ -590,7 +641,13 @@ def evaluate_model_on_ood(
     tokenizer,
     dataset_bundle,
     parser: AnswerParser,
-    eval_config: Optional[EvalConfig] = None,
+    *,
+    generation_config: Optional[GenerationConfig] = None,
+    max_length: Optional[int] = None,
+    batch_size: int = 16,
+    max_examples_per_split: Optional[int] = None,
+    splits_to_eval: Optional[Tuple[str, ...]] = None,
+    device: Optional[str] = None,
 ) -> EvalResults:
     """
     Evaluate only OOD splits.
@@ -598,20 +655,26 @@ def evaluate_model_on_ood(
     Returns an EvalResults with metrics for each OOD split (keys prefixed with "ood_").
     Generalization gaps are empty because the ID reference split is not included.
     """
-    eval_config = eval_config or EvalConfig()
+    generation_config = generation_config or GenerationConfig()
     if not hasattr(dataset_bundle, "ood"):
         raise ValueError("Dataset bundle is missing required attribute 'ood'.")
     ood_splits = getattr(dataset_bundle, "ood")
     split_metrics: Dict[str, SplitMetrics] = {}
     for name, split in ood_splits.items():
         split_name = f"ood_{name}"
+        if splits_to_eval is not None and split_name not in set(splits_to_eval):
+            continue
         split_metrics[split_name] = evaluate_split(
             model=model,
             tokenizer=tokenizer,
             examples=split.formatted,
             parser=parser,
-            eval_config=eval_config,
             split_name=split_name,
+            generation_config=generation_config,
+            max_length=max_length,
+            batch_size=batch_size,
+            max_examples=max_examples_per_split,
+            device=device,
         )
     return EvalResults(split_metrics=split_metrics, generalization_gaps={})
 

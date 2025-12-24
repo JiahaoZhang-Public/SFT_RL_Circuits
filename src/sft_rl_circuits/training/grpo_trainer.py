@@ -7,7 +7,6 @@ into the interfaces expected by TRL.
 
 from __future__ import annotations
 
-from dataclasses import replace
 import json
 import math
 import os
@@ -18,7 +17,6 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, TrainerCallback
 from ..config.training_config import GRPOConfig as ProjectGRPOConfig
 from ..tasks.dataset import TaskDatasetBundle
 from .evaluation import (
-    EvalConfig,
     OutputTagParser,
     evaluate_model_on_id,
     evaluate_model_on_task,
@@ -87,15 +85,14 @@ def build_trl_grpo_args(cfg: ProjectGRPOConfig) -> "TRLGRPOConfig":
     kwargs = {
         "output_dir": cfg.output_dir,
         "learning_rate": cfg.learning_rate,
-        "weight_decay": cfg.weight_decay,
         "max_steps": cfg.max_steps,
-        "warmup_steps": cfg.warmup_steps,
         "gradient_accumulation_steps": cfg.gradient_accumulation_steps,
         "per_device_train_batch_size": cfg.per_device_train_batch_size,
         "logging_steps": cfg.logging_steps,
         "save_steps": cfg.save_steps,
         "save_total_limit": cfg.save_total_limit,
-        "report_to": list(cfg.report_to),
+        # Keep W&B logging enabled without exposing extra config knobs here.
+        "report_to": ["wandb"],
         "run_name": cfg.run_name,
         "eval_steps": cfg.eval_steps,
         # Keep eval driven by our own callback; TRL eval is optional.
@@ -122,9 +119,9 @@ def build_trl_grpo_args(cfg: ProjectGRPOConfig) -> "TRLGRPOConfig":
 
 
 class IDTaskEvalCallback(TrainerCallback):
-    def __init__(self, bundle: TaskDatasetBundle, eval_config: EvalConfig):
+    def __init__(self, bundle: TaskDatasetBundle, cfg: ProjectGRPOConfig):
         self.bundle = bundle
-        self.eval_config = eval_config
+        self.cfg = cfg
 
     def on_step_end(self, args, state, control, **kwargs):
         if state.global_step <= 0:
@@ -137,43 +134,51 @@ class IDTaskEvalCallback(TrainerCallback):
         trainer = kwargs.get("trainer")
         if trainer is None:
             return control
+        if hasattr(trainer, "is_world_process_zero") and (
+            not bool(trainer.is_world_process_zero())
+        ):
+            return control
 
-        # Preserve historical default: if no split list is provided, only evaluate on `id_test`.
-        effective_eval = self.eval_config
-        if effective_eval.splits_to_eval is None:
-            effective_eval = replace(effective_eval, splits_to_eval=("id_test",))
-        if getattr(effective_eval, "device", None) == "auto" and hasattr(trainer.model, "device"):
-            effective_eval = replace(effective_eval, device=str(trainer.model.device))
+        eval_splits = self.cfg.eval_splits_to_eval
+        if eval_splits is None:
+            eval_splits = ("id_test",)
+        generation_config = self.cfg.resolved_generation_config()
+        eval_batch_size = max(1, int(self.cfg.eval_batch_size))
+        eval_max_examples = self.cfg.eval_max_examples_per_split
+        eval_save_outputs = bool(self.cfg.eval_save_outputs)
 
-        if effective_eval.save_outputs:
+        if eval_save_outputs:
             results, outputs_by_split = evaluate_model_on_task_with_outputs(
                 model=trainer.model,
                 tokenizer=trainer.processing_class,
                 dataset_bundle=self.bundle,
                 parser=OutputTagParser(),
-                eval_config=effective_eval,
+                generation_config=generation_config,
+                max_length=self.cfg.max_length,
+                batch_size=eval_batch_size,
+                max_examples_per_split=eval_max_examples,
+                splits_to_eval=tuple(eval_splits),
             )
-            should_save = True
-            if hasattr(trainer, "is_world_process_zero"):
-                should_save = bool(trainer.is_world_process_zero())
-            if should_save:
-                base_dir = effective_eval.save_outputs_dir or os.path.join(args.output_dir, "eval")
-                step_dir = os.path.join(base_dir, f"step_{state.global_step:07d}")
-                os.makedirs(step_dir, exist_ok=True)
-                for split_name, records in outputs_by_split.items():
-                    path = os.path.join(step_dir, f"{split_name}.jsonl")
-                    with open(path, "w") as f:
-                        for record in records:
-                            json.dump(record, f, ensure_ascii=False)
-                            f.write("\n")
+            base_dir = self.cfg.eval_save_outputs_dir or os.path.join(args.output_dir, "eval")
+            step_dir = os.path.join(base_dir, f"step_{state.global_step:07d}")
+            os.makedirs(step_dir, exist_ok=True)
+            for split_name, records in outputs_by_split.items():
+                path = os.path.join(step_dir, f"{split_name}.jsonl")
+                with open(path, "w") as f:
+                    for record in records:
+                        json.dump(record, f, ensure_ascii=False)
+                        f.write("\n")
         else:
-            if self.eval_config.splits_to_eval is None:
+            if self.cfg.eval_splits_to_eval is None:
                 results = evaluate_model_on_id(
                     model=trainer.model,
                     tokenizer=trainer.processing_class,
                     dataset_bundle=self.bundle,
                     parser=OutputTagParser(),
-                    eval_config=effective_eval,
+                    generation_config=generation_config,
+                    max_length=self.cfg.max_length,
+                    batch_size=eval_batch_size,
+                    max_examples=eval_max_examples,
                 )
             else:
                 results = evaluate_model_on_task(
@@ -181,7 +186,11 @@ class IDTaskEvalCallback(TrainerCallback):
                     tokenizer=trainer.processing_class,
                     dataset_bundle=self.bundle,
                     parser=OutputTagParser(),
-                    eval_config=effective_eval,
+                    generation_config=generation_config,
+                    max_length=self.cfg.max_length,
+                    batch_size=eval_batch_size,
+                    max_examples_per_split=eval_max_examples,
+                    splits_to_eval=tuple(eval_splits),
                 )
 
         metrics = {f"{name}_acc": m.accuracy for name, m in results.split_metrics.items()}
@@ -217,32 +226,39 @@ def run_grpo(
 
     if (
         cfg.ref_model_name_or_path is not None
-        and cfg.ref_model_name_or_path != cfg.policy_model_name_or_path
+        and cfg.ref_model_name_or_path != cfg.model_name_or_path
     ):
         raise ValueError(
             "TRL GRPOTrainer (trl==0.26) constructs the reference model from the active model config; "
             "using a different `ref_model_name_or_path` is not currently supported by this wrapper."
         )
 
-    tokenizer = tokenizer or AutoTokenizer.from_pretrained(cfg.policy_model_name_or_path)
-    model = model or AutoModelForCausalLM.from_pretrained(cfg.policy_model_name_or_path)
+    tokenizer = tokenizer or AutoTokenizer.from_pretrained(cfg.model_name_or_path)
+    model = model or AutoModelForCausalLM.from_pretrained(cfg.model_name_or_path)
     _ensure_pad_token(tokenizer, model)
     ensure_output_contract_tokens(tokenizer, model=model)
 
     train_dataset = bundle.train.to_hf_grpo_dataset()
+    max_prompt_length = max(1, int(cfg.max_length) - int(cfg.generation_config.max_new_tokens))
+    if max_prompt_length is not None:
+
+        def _truncate_batch(batch):
+            encoded = tokenizer(
+                batch["prompt"],
+                padding=False,
+                truncation=True,
+                max_length=max_prompt_length,
+            )
+            batch["prompt"] = tokenizer.batch_decode(encoded["input_ids"], skip_special_tokens=True)
+            return batch
+
+        train_dataset = train_dataset.map(_truncate_batch, batched=True)
     args = build_trl_grpo_args(cfg)
 
     reward_fn = make_trl_grpo_reward_fn(weights=reward_weights, include_prompt_in_output=True)
     reward_funcs = [reward_fn]
 
-    # Evaluation config is separately tunable from training generation.
-    # By default we inherit stop tokens from GRPOConfig unless explicitly overridden.
-    eval_cfg = cfg.eval_config
-    if cfg.stop_tokens and (eval_cfg.generation.stop_tokens is None):
-        eval_cfg = replace(
-            eval_cfg, generation=replace(eval_cfg.generation, stop_tokens=list(cfg.stop_tokens))
-        )
-    eval_callback = IDTaskEvalCallback(bundle=bundle, eval_config=eval_cfg)
+    eval_callback = IDTaskEvalCallback(bundle=bundle, cfg=cfg)
     callback_list = list(callbacks) if callbacks is not None else []
     callback_list.append(eval_callback)
 
@@ -258,7 +274,7 @@ def run_grpo(
 
     trainer.train()
     trainer.save_model(cfg.output_dir)
-    if hasattr(tokenizer, "save_pretrained"):
+    if hasattr(tokenizer, "save_pretrained") and bool(trainer.is_world_process_zero()):
         tokenizer.save_pretrained(cfg.output_dir)
     return trainer
 

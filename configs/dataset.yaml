@@ -1,0 +1,31 @@
+defaults:
+  - _self_
+
+dataset:
+  name: card_game_v1
+  out_dir: data/${dataset.name}
+
+task:
+  dataset:
+    train_size: 10000
+    val_size: 1000
+    id_test_size: 1000
+    ood_test_size: 1000
+    num_examples_by_ood: {}
+    seed: 0
+    id_card_count_range: [2, 4]
+    ood_card_count_range: [4, 6]
+    paraphrase_probability_id: 0.0
+    paraphrase_probability_ood: 0.5
+  rules:
+    include_ood: true
+    id_rule_names: []
+    ood_categories: [new_colors, compositional, paraphrase, length_shift, classification]
+
+hydra:
+  run:
+    dir: .
+  output_subdir: null
+  job:
+    chdir: false
+

@@ -1,0 +1,53 @@
+defaults:
+  - _self_
+
+dataset:
+  dir: data/card_game_v1
+
+wandb:
+  enable: true
+  project: sft-rl-circuits
+  run_name: null
+
+reward:
+  format_bonus: 0.0
+
+gpro:
+  model_name_or_path: openai-community/gpt2
+  ref_model_name_or_path: null
+  output_dir: outputs/grpo_gpt2
+
+  group_size: 8
+  beta: 0.01
+
+  learning_rate: 1e-6
+  max_steps: 10000
+  gradient_accumulation_steps: 1
+
+  generation_config:
+    max_new_tokens: 32
+    do_sample: true
+    temperature: 1.0
+    top_k: null
+    top_p: null
+    stop_tokens: null
+  max_length: 256
+
+  per_device_train_batch_size: 4
+  logging_steps: 50
+  eval_steps: 500
+  save_steps: 500
+  save_total_limit: 2
+  run_name: null
+  eval_batch_size: 16
+  eval_splits_to_eval: ["id_test"]
+  eval_max_examples_per_split: 64
+  eval_save_outputs: true
+  eval_save_outputs_dir: null
+
+hydra:
+  run:
+    dir: .
+  output_subdir: null
+  job:
+    chdir: false

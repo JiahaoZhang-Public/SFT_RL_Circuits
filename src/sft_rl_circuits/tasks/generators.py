@@ -19,21 +19,6 @@ DEFAULT_VALUE_RANGE = (0, 9)
 
 
 @dataclass
-class SamplingConfig:
-    id_card_count_range: Tuple[int, int] = (3, 6)
-    ood_card_count_range: Tuple[int, int] = (10, 15)
-    value_range: Tuple[int, int] = DEFAULT_VALUE_RANGE
-    extra_colors: Tuple[rules.Color, ...] = (
-        rules.Color.RED,
-        rules.Color.BLUE,
-        rules.Color.GREEN,
-        rules.Color.YELLOW,
-    )
-    paraphrase_probability_id: float = 0.0
-    paraphrase_probability_ood: float = 0.5
-
-
-@dataclass
 class GeneratedExample:
     rule: rules.RuleSpec
     rule_text: str

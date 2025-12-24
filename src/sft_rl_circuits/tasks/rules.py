@@ -275,14 +275,24 @@ def _color_predicate_rule(color: Color, predicate: ValuePredicate) -> RuleSpec:
 
 
 def _threshold_classifier_rule(threshold: int) -> RuleSpec:
-    base_rule = _threshold_sum_rule(threshold)
+    # IMPORTANT: this rule classifies based on the sum of *all* card values,
+    # not on the sum of values that individually exceed `threshold`.
+    # (I.e. cards [4, 7] should yield total=11 -> BIG when threshold=10.)
+    base_rule = RuleSpec(
+        name="sum_all",
+        clauses=(RuleClause(weight=1, aggregate=AggregateType.SUM),),
+        description="Add all card values.",
+    )
     return RuleSpec(
-        name=f"{base_rule.name}_classifier",
+        name=f"sum_greater_than_{threshold}_classifier",
         clauses=base_rule.clauses,
-        description=f"If the total is greater than {threshold}, answer BIG. Otherwise, answer SMALL.",
+        description=(
+            f"If the sum of all card values is greater than {threshold}, answer BIG. "
+            "Otherwise, answer SMALL."
+        ),
         paraphrases=(
-            f"Return BIG when the sum exceeds {threshold}; otherwise return SMALL.",
-            f"Check if the total is above {threshold}. If yes, say BIG, else say SMALL.",
+            f"Return BIG when the sum of all card values exceeds {threshold}; otherwise return SMALL.",
+            f"Check if the total sum is above {threshold}. If yes, say BIG, else say SMALL.",
         ),
         classification=ClassificationHead(threshold=threshold),
     )

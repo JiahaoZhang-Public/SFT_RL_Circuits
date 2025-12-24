@@ -2,6 +2,7 @@ import random
 
 
 from sft_rl_circuits.tasks import dataset, formatting, generators, rules
+from sft_rl_circuits.tasks.validation import ValidationError, validate_sample
 
 
 def test_rule_evaluation_color_add_subtract():
@@ -96,3 +97,34 @@ def test_to_hf_grpo_dataset_contains_required_columns():
     assert isinstance(row["prompt"], str)
     assert row["answer"] is not None
     assert row["response_type"] in ("numeric", "classification")
+
+
+def test_classification_rule_uses_total_sum_and_validates():
+    rule = rules.OOD_RULE_FAMILIES["classification"][0]
+    cards = [
+        rules.Card(color=rules.Color.BLUE, value=4),
+        rules.Card(color=rules.Color.GREEN, value=7),
+    ]
+    result = rule.evaluate(cards)
+    assert result.total == 11
+    assert result.classification == "BIG"
+
+    ex = generators.GeneratedExample(
+        rule=rule,
+        rule_text="Return BIG when the sum exceeds 10; otherwise return SMALL.",
+        cards=list(cards),
+        result=result,
+        paraphrased=True,
+        split="ood_classification",
+    )
+    sample = formatting.format_example(ex)
+    assert sample.metadata["answer"] == "BIG"
+    validate_sample(sample)
+
+    bad = formatting.format_example(ex)
+    bad.metadata["answer"] = "SMALL"
+    try:
+        validate_sample(bad)
+        assert False, "expected ValidationError"
+    except ValidationError:
+        pass

@@ -10,7 +10,7 @@ from typing import Dict, List, Sequence
 import torch
 from transformers import PreTrainedTokenizerBase
 
-from ..tasks.formatting import FormattedExample
+from ..data.sample import Sample
 from .output_contract import OUTPUT_SPECIAL_TOKENS
 
 
@@ -23,10 +23,9 @@ class TokenizedExample:
 
 
 def tokenize_formatted_example(
-    example: FormattedExample,
+    example: Sample,
     tokenizer: PreTrainedTokenizerBase,
     max_length: int,
-    pad_to_max_length: bool,
     mask_prompt_loss: bool = True,
 ) -> TokenizedExample:
     """
@@ -40,7 +39,7 @@ def tokenize_formatted_example(
     encoded = tokenizer(
         combined,
         max_length=max_length,
-        padding="max_length" if pad_to_max_length else False,
+        padding=False,
         truncation=True,
         return_attention_mask=True,
     )

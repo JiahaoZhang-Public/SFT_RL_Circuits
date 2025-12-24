@@ -16,10 +16,10 @@ Only the content inside `<final>...</final>` is scored.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Dict, Iterable, List, Optional, Sequence
+from typing import Iterable, List, Optional, Sequence
 
 from . import generators, rules
+from ..data.sample import Sample, compute_sample_uid
 
 
 ANSWER_CUE = "Answer:"
@@ -63,11 +63,14 @@ def format_cards(cards: Iterable[rules.Card]) -> str:
     return "\n".join(f"{card.color.value} {card.value}" for card in cards)
 
 
-@dataclass
-class FormattedExample:
-    prompt: str
-    target: str
-    metadata: Dict[str, object]
+def _split_fields(split: str) -> tuple[str, str, Optional[str]]:
+    if split in ("train", "val"):
+        return "id", split, None
+    if split == "id_test":
+        return "id", "test", None
+    if split.startswith("ood_"):
+        return "ood", "test", split[len("ood_") :]
+    return "unknown", split, None
 
 
 def build_prompt(rule_text: str, cards: Iterable[rules.Card]) -> str:
@@ -75,7 +78,7 @@ def build_prompt(rule_text: str, cards: Iterable[rules.Card]) -> str:
     return f"Rule: {rule_text}\nCards:\n{card_block}\n\n"
 
 
-def format_example(example: generators.GeneratedExample) -> FormattedExample:
+def format_example(example: generators.GeneratedExample) -> Sample:
     base_prompt = build_prompt(example.rule_text, example.cards)
     labels = (
         [example.rule.classification.above_label, example.rule.classification.below_label]
@@ -99,8 +102,24 @@ def format_example(example: generators.GeneratedExample) -> FormattedExample:
         f"{FINAL_CLOSE}\n"
     )
     metadata = example.to_dict()
-    return FormattedExample(prompt=prompt, target=target, metadata=metadata)
+    distribution, split, ood_category = _split_fields(example.split)
+
+    cards_signature = tuple((card.color.value, int(card.value)) for card in example.cards)
+    uid = compute_sample_uid(example.rule.name, cards_signature)
+    metadata["sample_uid"] = uid
+    metadata["sample_distribution"] = distribution
+    metadata["sample_split"] = split
+    metadata["sample_ood_category"] = ood_category
+    return Sample(
+        uid=uid,
+        distribution=distribution,
+        split=split,
+        ood_category=ood_category,
+        prompt=prompt,
+        target=target,
+        metadata=metadata,
+    )
 
 
-def format_batch(examples: Iterable[generators.GeneratedExample]) -> List[FormattedExample]:
+def format_batch(examples: Iterable[generators.GeneratedExample]) -> List[Sample]:
     return [format_example(example) for example in examples]

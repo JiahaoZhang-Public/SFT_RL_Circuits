@@ -22,7 +22,6 @@ def test_prompt_tokens_are_masked():
         example=ex,
         tokenizer=tokenizer,
         max_length=32,
-        pad_to_max_length=False,
         mask_prompt_loss=True,
     )
     # Labels for prompt portion should be -100.
@@ -46,7 +45,6 @@ def test_no_masking_when_disabled():
         example=ex,
         tokenizer=tokenizer,
         max_length=32,
-        pad_to_max_length=False,
         mask_prompt_loss=False,
     )
     # Even if mask_prompt_loss is disabled, we still force loss to start at `<analysis>`.

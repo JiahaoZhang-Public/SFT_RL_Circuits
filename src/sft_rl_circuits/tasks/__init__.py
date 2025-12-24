@@ -9,5 +9,6 @@ This module exposes the primitives used by training and analysis code:
 """
 
 from . import dataset, formatting, generators, rules
+from . import validation
 
-__all__ = ["dataset", "formatting", "generators", "rules"]
+__all__ = ["dataset", "formatting", "generators", "rules", "validation"]

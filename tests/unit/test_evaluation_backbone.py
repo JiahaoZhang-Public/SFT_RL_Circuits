@@ -1,7 +1,6 @@
 from sft_rl_circuits.tasks import dataset
 from sft_rl_circuits.training import (
     AnswerPrefixParser,
-    EvalConfig,
     GenerationConfig,
     evaluate_split,
     compute_generalization_gaps,
@@ -55,13 +54,13 @@ def test_evaluation_pipeline_runs_and_returns_metrics():
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
 
-    eval_cfg = EvalConfig(batch_size=2, generation=GenerationConfig(max_new_tokens=4))
     results = evaluate_model_on_task(
         model=model,
         tokenizer=tokenizer,
         dataset_bundle=bundle,
         parser=parser,
-        eval_config=eval_cfg,
+        generation_config=GenerationConfig(max_new_tokens=4),
+        batch_size=2,
     )
 
     assert "id_test" in results.split_metrics
@@ -87,13 +86,13 @@ def test_evaluate_model_on_id_only():
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
 
-    eval_cfg = EvalConfig(batch_size=2, generation=GenerationConfig(max_new_tokens=4))
     results = evaluate_model_on_id(
         model=model,
         tokenizer=tokenizer,
         dataset_bundle=bundle,
         parser=parser,
-        eval_config=eval_cfg,
+        generation_config=GenerationConfig(max_new_tokens=4),
+        batch_size=2,
     )
 
     assert set(results.split_metrics.keys()) == {"id_test"}
@@ -111,13 +110,13 @@ def test_evaluate_model_on_ood_only():
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
 
-    eval_cfg = EvalConfig(batch_size=2, generation=GenerationConfig(max_new_tokens=4))
     results = evaluate_model_on_ood(
         model=model,
         tokenizer=tokenizer,
         dataset_bundle=bundle,
         parser=parser,
-        eval_config=eval_cfg,
+        generation_config=GenerationConfig(max_new_tokens=4),
+        batch_size=2,
     )
 
     assert results.generalization_gaps == {}
@@ -140,14 +139,14 @@ def test_max_examples_per_split_truncates():
     model = DummyModel(answer_map)
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
-    eval_cfg = EvalConfig(max_examples_per_split=2)
     metrics = evaluate_split(
         model=model,
         tokenizer=tokenizer,
         examples=bundle.id_test.formatted,
         parser=parser,
-        eval_config=eval_cfg,
         split_name="id_test",
+        generation_config=GenerationConfig(),
+        max_examples=2,
     )
     assert metrics.n_examples == 2
 
@@ -161,13 +160,13 @@ def test_splits_to_eval_filters():
     model = DummyModel(answer_map)
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
-    eval_cfg = EvalConfig(splits_to_eval=("id_test",))
     results = evaluate_model_on_task(
         model=model,
         tokenizer=tokenizer,
         dataset_bundle=bundle,
         parser=parser,
-        eval_config=eval_cfg,
+        generation_config=GenerationConfig(),
+        splits_to_eval=("id_test",),
     )
     assert set(results.split_metrics.keys()) == {"id_test"}
 
@@ -186,14 +185,13 @@ def test_stop_tokens_do_not_confuse_parser():
     model = FixedModel({ex.prompt: text_with_stop})
     tokenizer = DummyTokenizer()
     parser = AnswerPrefixParser()
-    eval_cfg = EvalConfig(generation=GenerationConfig(stop_tokens=[stop]))
     metrics = evaluate_split(
         model=model,
         tokenizer=tokenizer,
         examples=[ex],
         parser=parser,
-        eval_config=eval_cfg,
         split_name="id_test",
+        generation_config=GenerationConfig(stop_tokens=[stop]),
     )
     assert metrics.format_validity == 1.0
     assert metrics.accuracy == 1.0
@@ -230,8 +228,9 @@ def test_invalid_numeric_output_is_not_counted_valid():
         tokenizer=tokenizer,
         examples=[ex],
         parser=parser,
-        eval_config=EvalConfig(batch_size=1),
         split_name="id_test",
+        generation_config=GenerationConfig(),
+        batch_size=1,
     )
     assert metrics.n_examples == 1
     assert metrics.format_validity == 0.0
@@ -262,8 +261,9 @@ def test_classification_validity_allows_label_set_but_accuracy_separate():
         tokenizer=tokenizer,
         examples=[ex],
         parser=parser,
-        eval_config=EvalConfig(batch_size=1),
         split_name="id_test",
+        generation_config=GenerationConfig(),
+        batch_size=1,
     )
     assert metrics.n_examples == 1
     # Output is in label set, so valid.
@@ -296,8 +296,9 @@ def test_classification_without_labels_treats_valid_as_correct_match_only():
         tokenizer=tokenizer,
         examples=[ex],
         parser=parser,
-        eval_config=EvalConfig(batch_size=1),
         split_name="id_test",
+        generation_config=GenerationConfig(),
+        batch_size=1,
     )
     # Without label set, validity collapses to exact match.
     assert metrics.format_validity == 0.0

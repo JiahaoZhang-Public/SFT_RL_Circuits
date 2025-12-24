@@ -8,3 +8,8 @@
 
 ## CI
 GitHub Actions workflow runs format check (`black`), linting (`ruff`), and tests (`pytest`) on pushes and pull requests via `.github/workflows/ci.yml`.
+
+## Multi-GPU (single node)
+- Generate dataset: `python scripts/py/run/generate_dataset.py` (writes to `data/` by default)
+- SFT: `accelerate launch --num_processes 8 --num_machines 1 scripts/py/run/run_sft.py ...` (Hydra config: `configs/sft.yaml`)
+- GRPO: `accelerate launch --num_processes 8 --num_machines 1 scripts/py/run/run_grpo.py ...` (Hydra config: `configs/gpro.yaml`)

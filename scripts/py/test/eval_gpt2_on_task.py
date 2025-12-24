@@ -19,7 +19,6 @@ except ImportError as exc:  # pragma: no cover - import guard
 from sft_rl_circuits.tasks import dataset as task_dataset
 from sft_rl_circuits.training import (
     OutputTagParser,
-    EvalConfig,
     GenerationConfig,
     evaluate_model_on_task,
 )
@@ -76,12 +75,6 @@ def main() -> None:
     )
     bundle = task_dataset.build_task_datasets(ds_config)
 
-    eval_cfg = EvalConfig(
-        device=args.device,
-        batch_size=2,
-        max_examples_per_split=args.max_examples,
-        generation=GenerationConfig(max_new_tokens=4, do_sample=False),
-    )
     parser = OutputTagParser()
 
     with torch.no_grad():
@@ -90,7 +83,10 @@ def main() -> None:
             tokenizer=tokenizer,
             dataset_bundle=bundle,
             parser=parser,
-            eval_config=eval_cfg,
+            generation_config=GenerationConfig(max_new_tokens=4, do_sample=False),
+            batch_size=2,
+            max_examples_per_split=args.max_examples,
+            device=args.device,
         )
 
     print("=== Metrics ===")

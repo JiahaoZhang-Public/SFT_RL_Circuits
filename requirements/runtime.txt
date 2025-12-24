@@ -2,5 +2,6 @@ datasets # for dataset building, huggingface datasets
 transformers
 torch
 accelerate
+hydra-core
 wandb
 trl # for RL training

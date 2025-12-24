@@ -5,7 +5,6 @@ Training and evaluation utilities.
 from .evaluation import (
     AnswerParser,
     AnswerPrefixParser,
-    EvalConfig,
     EvalResults,
     ExampleEvalRecord,
     GenerationConfig,
@@ -32,7 +31,6 @@ __all__ = [
     "AnswerParser",
     "AnswerPrefixParser",
     "OutputTagParser",
-    "EvalConfig",
     "EvalResults",
     "ExampleEvalRecord",
     "GenerationConfig",

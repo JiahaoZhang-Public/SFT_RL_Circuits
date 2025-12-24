@@ -1,0 +1,15 @@
+{
+  "name": "card_game_v1",
+  "counts": {
+    "id_train": 10000,
+    "id_val": 1000,
+    "id_test": 1000,
+    "ood": {
+      "new_colors": 1000,
+      "compositional": 1000,
+      "paraphrase": 1000,
+      "length_shift": 1000,
+      "classification": 1000
+    }
+  }
+}

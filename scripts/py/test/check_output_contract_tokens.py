@@ -26,7 +26,7 @@ from sft_rl_circuits.training.tokenization import tokenize_formatted_example
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Check special tokens + SFT label masking.")
     parser.add_argument("--model", default="openai-community/gpt2", help="HF model name/path")
-    parser.add_argument("--max-seq-length", type=int, default=256)
+    parser.add_argument("--max-length", type=int, default=256)
     parser.add_argument("--n", type=int, default=5, help="Number of samples to inspect")
     parser.add_argument(
         "--local-files-only",
@@ -71,8 +71,7 @@ def main() -> int:
         tok = tokenize_formatted_example(
             example=ex,
             tokenizer=tokenizer,
-            max_length=args.max_seq_length,
-            pad_to_max_length=False,
+            max_length=args.max_length,
             mask_prompt_loss=True,
         )
         input_ids = tok.input_ids
